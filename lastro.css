@@ -99,7 +99,7 @@ body .cc-fab{background:var(--emerald);color:#06352b}
  .ls-chart{gap:5%}.ls-chart button{font-size:12px}
  .ls-box h2,#tab-dash .sec-title{font-size:16px}
  .ls-credit b{font-size:13px}
- #ls-recent{order:3}#ls-categories{order:2}#tab-dash>.sec{order:4}
+ #ls-categories{order:2}#tab-dash>.sec{order:4}
  body .hdr-title{font-size:21px}
  body .app input,body .app select,#ls-dialog input,#ls-dialog select{font-size:16px}
  body .app .ls-box select{font-size:12px}
@@ -191,4 +191,38 @@ body .item-sub{color:#a6b8b4}
 #ls-of-message{color:var(--text-primary);overflow-wrap:anywhere}
 .ls-of label{margin-top:12px}
 #ls-of-from{width:100%;max-width:100%;box-sizing:border-box}
+.ls-spend-heading .ls-link{flex:none;min-height:30px}
+.ls-spend-periods{display:grid;grid-template-columns:1fr 1.14fr 2fr .85fr;gap:2px;margin:11px 0 16px;padding:4px;background:#091310;border-radius:15px}
+.ls-spend-periods button{padding:0 2px;min-height:38px;background:none;line-height:1.15;border:none;border-radius:11px;color:var(--text-secondary);font-size:13px;font-weight:620;cursor:pointer}
+.ls-spend-periods button[aria-pressed=true]{background:var(--emerald);color:#09291f;font-weight:730}
+#ls-recent button:focus-visible{outline:2px solid var(--emerald);outline-offset:2px}
+.ls-spend-summary{padding-bottom:10px}
+.ls-spend-summary strong{display:block;font-size:28px;font-variant-numeric:tabular-nums;line-height:1.2;letter-spacing:-.035em;margin-bottom:4px}
+.ls-spend-row i{flex:none}
+.ls-spend-row small{white-space:normal;overflow-wrap:anywhere;margin-top:3px}
+.ls-spend-row b{white-space:nowrap;font-variant-numeric:tabular-nums}
+.ls-refund b{color:var(--emerald)}
+#ls-spend-more:not([hidden]){width:100%;min-height:40px;margin-top:8px}
+#ls-spend-sync{padding-top:13px;border-top:1px solid var(--border-color);display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:16px}
+#ls-spend-sync time{color:var(--text-primary);font-weight:630;white-space:nowrap}
+#ls-spend-sync .ls-link{flex:none;min-height:40px}
+.ls-refresh{display:grid;place-items:center;flex:none;width:42px;height:42px;background:#96ffda14;color:var(--emerald);border:1px solid #96ffda22;border-radius:50%;cursor:pointer}
+.ls-refresh svg{width:20px;height:20px}
+.ls-refresh:disabled{opacity:.55;cursor:default}
+.ls-bill-note{font-size:13px;line-height:1.5;color:#c2dbd5;margin:12px 0 0}
+.ls-bill-link{min-height:44px;margin:6px 0}
+@media(max-width:390px){
+ .ls-spend-periods button{font-size:12px}
+ .ls-spend-row{gap:7px}
+ .ls-spend-row b{font-size:13px}
+}
+@media(max-width:350px){
+ .ls-spend-periods{grid-template-columns:1fr 1fr}
+ .ls-spend-row i{display:none}
+}
+@media(min-width:930px){
+ #tab-dash>#ls-records{grid-column:1/-1;margin-bottom:0}
+ #ls-recent,#ls-categories{order:1}
+ #tab-dash>.sec{order:2}
+}
 

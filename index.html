@@ -1024,7 +1024,7 @@
   .menu-item.danger { color: var(--rose); border-color: var(--rose-border); background: var(--rose-glow); }
   .menu-sub { font-size: 10.5px; color: var(--text-muted); margin: -6px 0 10px; }
 </style>
-<link href="lastro.css?v=10" rel="stylesheet" />
+<link href="lastro.css?v=11" rel="stylesheet" />
 </head>
 <body>
 <div class="app">
@@ -1119,6 +1119,24 @@
       </div>
     </div>
 
+    <section class="ls-box" id="ls-recent" aria-labelledby="ls-spend-title">
+      <div class="ls-between ls-spend-heading">
+        <h2 id="ls-spend-title">Gastos de hoje</h2>
+        <button type="button" class="ls-link" onclick="setCcFilter('todos');goTab('cartao')">Ver cartões ›</button>
+      </div>
+      <div class="ls-spend-periods" role="group" aria-label="Período das compras">
+        <button type="button" data-period="today" aria-pressed="true">Hoje</button>
+        <button type="button" data-period="yesterday" aria-pressed="false">Ontem</button>
+        <button type="button" data-period="week" aria-pressed="false">Últimos 7 dias</button>
+        <button type="button" data-period="month" aria-pressed="false">Mês</button>
+      </div>
+      <div class="ls-spend-summary" aria-live="polite" aria-atomic="true">
+        <strong id="ls-spend-total"></strong><small id="ls-spend-range"></small>
+      </div>
+      <div id="ls-spend-list"></div>
+      <button type="button" class="ls-link" id="ls-spend-more" aria-controls="ls-spend-list" hidden></button>
+      <div id="ls-spend-sync"></div>
+    </section>
     <section class="ls-box" id="ls-card"></section>
     <div class="glass-card" id="progressBlock">
       <div class="progress-header">
@@ -1134,7 +1152,7 @@
       </div>
     </div>
 
-    <section class="ls-box" id="ls-recent"></section><section class="ls-box" id="ls-categories"></section>
+    <section class="ls-box" id="ls-categories"></section>
     <div class="sec">
       <div class="sec-head">
         <span class="sec-title">Receitas do Mês</span>
@@ -1566,7 +1584,7 @@
 </div>
 
 
-<dialog id="ls-dialog"></dialog><script src="finance-utils.js"></script><script src="lastro-model.js?v=10"></script><script src="lastro.js?v=10"></script>
+<dialog id="ls-dialog"></dialog><script src="finance-utils.js"></script><script src="lastro-model.js?v=11"></script><script src="lastro.js?v=11"></script>
 <script>
 /* ── ESTADO & CONSTANTES DA APLICAÇÃO ── */
 const MN=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
@@ -2274,7 +2292,8 @@ const hoje = () => { const d = new Date(); return `${d.getFullYear()}-${String(d
 // Distribui uma compra nas suas parcelas, mês a mês, sem perder centavos.
 function parcelasDe(t) {
   const n = Math.max(1, parseInt(t.parcelas, 10) || 1);
-  const p = String(t.data || hoje()).split('-');
+  // O vencimento governa a fatura. A data original continua no extrato diário.
+  const p = String(t.mesFatura || t.data || hoje()).split('-');
   const y0 = parseInt(p[0], 10), m0 = parseInt(p[1], 10) - 1;
   const cents = Math.round((Number(t.valor) || 0) * 100);
   const base = Math.floor(cents / n), resto = cents - base * n;
@@ -2290,34 +2309,32 @@ function parcelasDe(t) {
 function ccMonth(key, cardId) {
   const rows = [];
   ctx.forEach(t => {
-    if (cardId && cardId !== 'todos' && t.cardId !== cardId) return;
+    if (cardId && cardId !== 'todos' && (t.cartaoConciliado || t.cardId) !== cardId) return;
     parcelasDe(t).forEach(p => { if (p.key === key) rows.push({ t, p }); });
   });
   return rows.sort((a, b) => String(b.t.data).localeCompare(String(a.t.data)));
 }
-const ccTotal = (key, cardId) => ccMonth(key, cardId).reduce((a,r)=>a+Lastro.cents(r.p.valor),0)/100;
+const ccTotal = (key, cardId) => (Lastro.monthlyCards(ctx,parcelasDe,cards,cardId).get(key)||0)/100;
 
 // A fatura fechada de cada mês vira uma linha única na aba Despesas.
 function syncCC() {
-  const allKeys = new Set(Object.keys(data));
+  const totals=Lastro.monthlyCards(ctx,parcelasDe,cards);
+  const allKeys = new Set([...Object.keys(data),...totals.keys()]);
   allKeys.add(ck());
-  ctx.forEach(t => {
-    parcelasDe(t).forEach(p => allKeys.add(p.key));
-  });
 
   allKeys.forEach(k => {
     if (!data[k]) ensure(k);
     const d = data[k];
     if (!Array.isArray(d.despesas)) d.despesas = [];
-    const tot = Math.round(ccTotal(k, 'todos')*100)/100;
+    const tot = (totals.get(k)||0)/100;
     const idx = d.despesas.findIndex(x => x.cc);
     if (tot !== 0) {
       const prev = idx >= 0 ? d.despesas[idx] : null;
-      const row = { nome: 'Fatura do cartão', valor: Math.round(tot * 100) / 100, cat: 'cartao', status: prev && Math.round(Number(prev.valor)*100)===Math.round(tot*100) ? prev.status : 'pendente', obs: '', cc: true };
+      const row = { nome: 'Fatura do cartão', valor: Math.round(tot * 100) / 100, cat: 'cartao', status: prev && Math.round(Number(prev.valor)*100)===Math.round(tot*100) ? prev.status : 'pendente', obs: '', cc: true, detalhada:true };
       if (idx >= 0) {
-        if (Math.round(Number(prev.valor)*100)!==Math.round(tot*100)) d.despesas[idx] = {...prev,valor:row.valor,status:row.status};
+        d.despesas[idx] = {...prev,valor:row.valor,status:row.status,detalhada:true};
       } else d.despesas.push(row);
-    } else if (idx >= 0 && (purchasesChanged || ccMonth(k,'todos').length)) {
+    } else if (idx >= 0 && (totals.has(k) || (purchasesChanged && d.despesas[idx].detalhada))) {
       d.despesas.splice(idx, 1);
     }
   });
@@ -2349,9 +2366,12 @@ function renderCartao() {
     `<button class="cc-chip cc-chip-add" onclick="openCardSheet()">+ Cartão</button>`;
 
   const rows = ccMonth(k, ccFilter);
-  const total = rows.reduce((a,r)=>a+Lastro.cents(r.p.valor),0)/100;
-  const parcelado = rows.filter(r => r.p.total > 1).reduce((a, r) => a + r.p.valor, 0);
-  const avista = total - parcelado;
+  const detailed = rows.reduce((a,r)=>a+Lastro.cents(r.p.valor),0)/100;
+  const total = ccTotal(k,ccFilter);
+  const parcelado = rows.filter(r => r.p.total > 1||r.t.parcelaBanco).reduce((a,r)=>a+Lastro.cents(r.p.valor),0)/100;
+  const avista = detailed - parcelado;
+  const preview = rows.some(r=>r.t.mesFatura&&!r.t.vencimentoFatura&&!cardById(r.t.cartaoConciliado||r.t.cardId)?.faturas?.some(b=>b.incluida&&b.data.startsWith(k)));
+  const hasBill = cards.some(c=>(ccFilter==='todos'||ccFilter===c.id)&&c.faturas?.some(b=>b.incluida&&b.data.startsWith(k)));
   const alvo = ccFilter === 'todos'
     ? (cards.length === 1 ? '1 cartão' : cards.length + ' cartões')
     : (cardById(ccFilter) || {}).nome;
@@ -2370,7 +2390,7 @@ function renderCartao() {
   document.getElementById('ccHero').innerHTML = `
     <div class="cc-hero-top">
       <div>
-        <div class="hero-eyebrow">Compras de ${MN[cm]} ${cy}</div>
+        <div class="hero-eyebrow">${preview?'Prévia da fatura':hasBill?'Fatura':'Compras'} de ${MN[cm]} ${cy}</div>
         <div class="cc-hero-amt">${fmt(total)}</div>
       </div>
       <span class="cc-tag">${esc(alvo)}</span>
@@ -2379,7 +2399,9 @@ function renderCartao() {
       <div class="metric-pill"><span class="mp-lbl">À vista</span><span class="mp-val b">${fmtS(avista)}</span></div>
       <div class="metric-pill"><span class="mp-lbl">Parcelado</span><span class="mp-val a">${fmtS(parcelado)}</span></div>
       <div class="metric-pill"><span class="mp-lbl">Compras</span><span class="mp-val">${rows.length}</span></div>
-    </div>${linhas}`;
+    </div>${linhas}
+    ${preview?'<p class="ls-bill-note">Prévia pelo mês de vencimento previsto pela Pluggy. Pode mudar até o fechamento.</p>':''}
+    ${Lastro.cents(detailed)!==Lastro.cents(total)?'<p class="ls-bill-note">O total inclui a fatura do banco. Os lançamentos detalhados abaixo somam '+fmt(detailed)+'.</p>':''}`;
 
   // GASTO POR CATEGORIA
   const byCat = {};
@@ -2430,10 +2452,10 @@ function renderCartao() {
     </div>` : '';
 
   // LISTA DE COMPRAS
-  document.getElementById('ccListCount').textContent = rows.length ? fmt(total) : '—';
+  document.getElementById('ccListCount').textContent = rows.length ? fmt(detailed) : '—';
   document.getElementById('ccList').innerHTML = rows.length
     ? rows.map(r => {
-        const c = cardById(r.t.cardId);
+        const c = cardById(r.t.cartaoConciliado||r.t.cardId);
         const dt = String(r.t.data).split('-');
         const sub = [
           r.t.banco ? "Open Finance" : "",r.t.parcelaBanco ? esc(r.t.parcelaBanco) : "",

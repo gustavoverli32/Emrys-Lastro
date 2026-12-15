@@ -76,9 +76,10 @@ function lsDownload(file){
 }
 function lsStart(){
  lsEye()
+ lsStartSpending()
  ls('ls-filter').innerHTML='<option value="">Todas as categorias</option>'+CATS.map(k=>'<option value="'+k+'">'+CAT_NAMES[k]+'</option>').join('')
  if(lsExample){
-  const k=ck(),day=d=>k+'-'+String(d).padStart(2,'0')
+  const k=ck(),day=d=>k+'-'+String(Math.max(1,new Date().getDate()-14+d)).padStart(2,'0')
   const items=[[14,'Café do Bairro',18.5,'alimentacao'],[14,'Uber',32.4,'transporte'],[13,'Mercado Central',218.9,'mercado'],[12,'Cinema',54,'lazer'],[11,'Restaurante Sabor',123.8,'alimentacao'],[10,'Supermercado',255.2,'mercado'],[9,'Posto Avenida',179,'transporte'],[8,'Teatro Municipal',161,'lazer'],[7,'Mercado Central',345.9,'mercado'],[6,'Pizzaria Napoli',83,'alimentacao'],[5,'Estacionamento',113.6,'transporte'],[3,'Bistrô do Parque',257.4,'alimentacao']]
   lastroStore.setItem('orc-pro-cards-v1',JSON.stringify([{id:'c1',nome:'Itaú Platinum',cor:'#FF862E',final:'4821',limite:5000,dia:20}]))
   lastroStore.setItem('orc-pro-cardtx-v1',JSON.stringify(items.map(([d,nome,valor,cat],i)=>({id:'t'+i,cardId:'c1',nome,valor,cat,data:day(d),parcelas:1,quem:'Eu',local:''}))))
@@ -159,10 +160,14 @@ function lsFilter(){
 function lsCard(i){
  const c=cards[i]
  if(!c)return '<h2>Meus cartões</h2><p>Cadastre seu primeiro cartão para ver as compras e parcelas do mês.</p><button class="ls-action" onclick="openCardSheet()">Adicionar cartão</button> <button class="ls-link" onclick="lsFinance()">Open Finance</button>'
- const total=ccTotal(ck(),c.id),bill=c.faturas?.find(b=>b.data.slice(0,7)===ck())
- const reported=c.banco&&bill
- const shown=reported?bill.valor:total
- const date=reported?bill.data.split('-').reverse().slice(0,2).join('/'):c.dia?'dia '+Math.min(c.dia,new Date(cy,cm+1,0).getDate()):c.vencimento?.split('-').reverse().slice(0,2).join('/')
+ const total=ccTotal(ck(),c.id),bills=(c.faturas||[]).filter(b=>b.data.slice(0,7)===ck())
+ const rows=ccMonth(ck(),c.id)
+ const reported=c.banco&&bills.length>0
+ const preview=c.banco&&!reported&&rows.some(r=>r.t.mesFatura)
+ const shown=reported?bills.reduce((n,b)=>n+Lastro.cents(b.valor),0)/100:total
+ const dueDate=reported?bills[0].data:c.vencimento?.slice(0,7)===ck()?c.vencimento:''
+ const date=c.dia?'dia '+Math.min(c.dia,new Date(cy,cm+1,0).getDate()):dueDate.split('-').reverse().join('/')
+ const label=reported?'Fatura do banco':preview?'Prévia de '+MN[cm].toLowerCase():c.banco&&!rows.length?'Fatura indisponível':'Compras em '+MN[cm].slice(0,3).toLowerCase()
  const name=esc(c.nome),itau=/ita[uú]/i.test(name)
  let due=0
  if(!c.banco)for(const t of ctx.filter(x=>x.cardId===c.id))for(const p of parcelasDe(t))if(p.key>=ck()&&!data[p.key]?.despesas?.some(x=>x.cc&&x.status==='pago'))due+=Lastro.cents(p.valor)
@@ -170,7 +175,7 @@ function lsCard(i){
  const pct=c.limite>0&&available!=null?Math.min(100,Math.max(0,100-available/c.limite*100)):null
  return '<div class="ls-between"><h2>Meu cartão</h2>'+(cards.length>1?'<select aria-label="Cartão do painel" onchange="lsPick(+this.value)">'+cards.map((v,j)=>'<option value="'+j+'" '+(i===j?'selected':'')+'>'+esc(v.nome)+'</option>').join('')+'</select>':'<button class="ls-link" onclick="openCardSheet()">Gerenciar ›</button>')+'</div>'+
  '<div class="ls-cardrow"><button aria-label="Abrir compras deste cartão" onclick="lsView('+i+')" class="ls-plastic '+(itau?'itau':'')+'" style="--base:'+(/^#[0-9a-f]{6}$/i.test(c.cor)?c.cor:'#ff862e')+'"><strong>'+name+'</strong><i></i><span>••••　••••　••••　'+(lsHidden?'••••':esc(c.final||'••••'))+'</span></button>'+
- '<div><small>'+(reported?'Fatura informada':'Compras em '+MN[cm].slice(0,3).toLowerCase())+'</small><b>'+fmt(shown)+'</b><small>'+(date?'Venc. '+esc(date):'Vencimento a definir')+'</small></div></div>'+
+ '<div><small>'+label+'</small><b>'+(c.banco&&!reported&&!rows.length?'—':fmt(shown))+'</b><small>'+(date?'Venc. '+esc(date):c.banco?lsCount(rows.length,'lançamento','lançamentos'):'Vencimento a definir')+'</small></div></div>'+
  (pct==null?'':'<div class="ls-track"><div style="width:'+(lsHidden?0:pct)+'%"></div></div>')+
  '<div class="ls-between ls-credit"><span>'+(c.banco?'Limite disponível hoje':'Disponível estimado')+'</span><b>'+(available==null?'Não informado':fmt(available))+'</b></div>'+
  '<div class="ls-between ls-tools"><button class="ls-link" onclick="lsEdit('+i+')">'+(c.banco?'Ver faturas':'Limite e vencimento')+'</button><button class="ls-link" onclick="lsFinance()">'+(c.banco?'Open Finance':'Conectar Itaú')+' ↗</button></div>'
@@ -179,7 +184,20 @@ function lsPick(i){lsSelected=cards[i].id;setCcFilter(lsSelected)}
 function lsView(i){lsPick(i);goTab('cartao')}
 function lsEdit(i){
  const c=cards[i]
- if(c.banco)return lsDialog('Faturas do banco','<p>Os valores são os totais informados pela instituição para cada vencimento. Não indicam o saldo a pagar.</p>'+c.faturas.map(b=>'<div class="ls-row">'+esc(b.data.split('-').reverse().join('/'))+'<b>'+fmt(b.valor)+'</b></div>').join('')+'<button class="ls-link" onclick="lsFinance()">Gerenciar conexão →</button>')
+ if(c.banco){
+  const bills=c.faturas||[],rows=ccMonth(ck(),c.id),reported=bills.filter(b=>b.data.startsWith(ck()))
+  const detailed=rows.reduce((n,r)=>n+Lastro.cents(r.p.valor),0)/100
+  const expected=rows.some(r=>r.t.mesFatura)
+  const title=MN[cm]+' de '+cy
+  const summary=reported.length?'Total informado pelo banco para o vencimento selecionado.':expected?'Prévia calculada com o mês de vencimento previsto pela Pluggy. Pode mudar até o fechamento.':'O banco ainda não enviou a fatura deste mês. Os lançamentos sem previsão são agrupados pela data da compra.'
+  const line=(name,amount)=>'<div class="ls-row"><span>'+esc(name)+'</span><b>'+fmt(amount)+'</b></div>'
+  return lsDialog(title,'<p>'+summary+'</p>'+
+   (reported.length?line('Fatura do banco',reported.reduce((s,b)=>s+Lastro.cents(b.valor),0)/100):'')+
+   (rows.length?line(lsCount(rows.length,'lançamento','lançamentos'),detailed):'')+
+   '<button class="ls-link ls-bill-link" onclick="lsClose();lsView('+i+')">Ver lançamentos ›</button>'+
+   (bills.length?'<h2>Faturas informadas</h2><p>Totais por vencimento. Pagamentos já feitos não reduzem estes valores.</p>'+bills.map(b=>line(b.data.split('-').reverse().join('/'),b.valor)).join(''):'')+
+   '<button class="ls-link ls-bill-link" onclick="lsFinance()">Gerenciar conexão →</button>')
+ }
  lsDialog('Dados do cartão','<form id="ls-config"><label>Nome do cartão<input required name="nome" maxlength="32" value="'+esc(c.nome)+'"></label><label>Limite total em reais<input name="limite" type="number" min="0.01" step="0.01" inputmode="decimal" value="'+esc(c.limite||'')+'"></label><label>Dia do vencimento<input name="dia" type="number" min="1" max="31" inputmode="numeric" value="'+esc(c.dia||'')+'"></label><label>Últimos quatro dígitos (opcional)<input name="final" maxlength="4" pattern="[0-9]{4}" inputmode="numeric" value="'+esc(c.final||'')+'"></label><p>O disponível estimado desconta as parcelas em aberto do mês selecionado e dos meses seguintes. O vencimento serve como lembrete.</p><button class="ls-action">Salvar cartão</button></form>')
  ls('ls-config').onsubmit=e=>{
   e.preventDefault()
@@ -188,10 +206,110 @@ function lsEdit(i){
   saveCards();lsClose();render()
  }
 }
+let lsPeriod='today',lsSpendExpanded=false,lsSpendDay='',lsSpendMonth=''
+const lsPeriodTitles={today:'Gastos de hoje',yesterday:'Gastos de ontem',week:'Gastos dos últimos 7 dias',month:'Gastos do mês'}
+function lsStartSpending(){
+ for(const button of ls('ls-recent').querySelectorAll('[data-period]')){
+  button.onclick=()=>{
+   lsPeriod=button.dataset.period
+   lsSpendExpanded=false
+   lsRenderSpending()
+  }
+ }
+ ls('ls-spend-more').onclick=()=>{lsSpendExpanded=!lsSpendExpanded;lsRenderSpending()}
+ const checkDate=()=>{
+  if(lsSpendDay&&lsSpendDay!==hoje())lsRenderSpending()
+ }
+ document.addEventListener('visibilitychange',checkDate)
+ window.addEventListener('pageshow',checkDate)
+ for(const event of ['online','offline'])window.addEventListener(event,lsSpendSync)
+ setInterval(checkDate,30000)
+}
+function lsSyncTime(ms){
+ const d=new Date(ms)
+ const date=d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit',...(d.getFullYear()!==new Date().getFullYear()?{year:'numeric'}:{})})
+ return date+' às '+d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',hour12:false})
+}
+function lsSpendSync(){
+ const footer=ls('ls-spend-sync')
+ const {read,updated}=Lastro.syncTimes(cards)
+ const cfg=lsHosted?lsOfConfig():null
+ const label=lsExample?'Dados de demonstração':read?'Última sincronização':'Sem sincronização'
+ const state=cfg&&!cfg.enabled?'Sincronização pausada':!navigator.onLine?'Sem internet':''
+ const info=updated?'Atualização da Pluggy em '+lsSyncTime(updated):''
+ footer.innerHTML='<div><small>'+label+(read?' <time datetime="'+new Date(read).toISOString()+'">'+lsSyncTime(read)+'</time>':'')+'</small>'+
+  (info?'<small>'+info+'</small>':'')+(state?'<small>'+state+'</small>':'')+'</div>'
+ if(lsExample)return
+ const button=document.createElement('button')
+ button.type='button'
+ if(cfg?.enabled){
+  button.className='ls-refresh'
+  button.title=lsBusy?'Consultando…':'Consultar agora'
+  button.setAttribute('aria-label',button.title)
+  button.disabled=lsBusy||!navigator.onLine
+  button.setAttribute('aria-busy',String(lsBusy))
+  button.innerHTML=lsIcon('M21 4v6h-6M3 20v-6h6M4.5 8a8.5 8.5 0 0 1 14-2L21 10M3 14l2.5 4a8.5 8.5 0 0 0 14-2')
+  button.onclick=()=>lsOfSync(false,cfg.from)
+ }else{
+  button.className='ls-link'
+  button.textContent='Open Finance ›'
+  button.onclick=()=>lsFinance()
+ }
+ footer.append(button)
+}
+function lsRenderSpending(){
+ const today=hoje(),month=ck()
+ if(lsSpendDay!==today||lsSpendMonth!==month)lsSpendExpanded=false
+ lsSpendDay=today;lsSpendMonth=month
+ const {items,start,end,total}=Lastro.spending(ctx,lsPeriod,today,month)
+ const date=d=>d.slice(8,10)+'/'+d.slice(5,7)
+ const range=lsPeriod==='month'?MN[cm]+' '+cy:start===end?date(start):date(start)+' a '+date(end)
+ ls('ls-spend-title').textContent=lsPeriodTitles[lsPeriod]
+ for(const b of ls('ls-recent').querySelectorAll('[data-period]'))b.setAttribute('aria-pressed',String(b.dataset.period===lsPeriod))
+ ls('ls-spend-total').textContent=fmt(total)
+ ls('ls-spend-range').textContent=range+' · '+lsCount(items.length,'lançamento','lançamentos')+' · Todos os cartões'
+ const list=ls('ls-spend-list'),more=ls('ls-spend-more'),limit=4
+ const visible=lsSpendExpanded?items:items.slice(0,limit)
+ list.replaceChildren()
+ for(const item of visible){
+  const refund=Number(item.valor)<0
+  const category=CAT_NAMES[item.cat]||'Outros'
+  const meta=[date(item.data),category]
+  if(item.parcelaBanco)meta.push('Parcela '+item.parcelaBanco)
+  else if(item.parcelas>1)meta.push(item.parcelas+'x')
+  if(item.banco&&item.local==='Pendente no banco')meta.push('Pendente')
+  const button=document.createElement('button')
+  button.type='button'
+  button.className='ls-row ls-spend-row'+(refund?' ls-refund':'')
+  button.innerHTML='<i aria-hidden="true" style="--tone:'+(refund?'var(--emerald)':CAT_DOT[item.cat]||CAT_DOT.outros)+'">'+
+   (refund?'↩':esc(category[0]))+'</i><span>'+(refund?'Estorno · ':'')+esc(item.nome)+'<small>'+esc(meta.join(' · '))+'</small></span><b>'+fmt(item.valor)+'</b>'
+  button.onclick=()=>openCcSheet(item.id)
+  list.append(button)
+ }
+ if(!items.length){
+  const empty=start>end?'Este mês ainda não começou.':lsPeriod==='today'?'Nenhuma compra registrada hoje.':'Nenhuma compra registrada neste período.'
+  const note=lsPeriod==='today'&&cards.some(c=>c.banco)?' Compras recentes podem aparecer na próxima atualização da Pluggy.':''
+  list.innerHTML='<p>'+empty+note+'</p>'
+  if(lsPeriod==='today'&&month===today.slice(0,7))list.insertAdjacentHTML('beforeend','<button type="button" class="ls-link" onclick="openCcSheet()">＋ Registrar compra</button>')
+ }
+ more.hidden=items.length<=limit
+ more.setAttribute('aria-expanded',String(lsSpendExpanded))
+ more.textContent=more.hidden?'':lsSpendExpanded?'Mostrar menos':'Ver mais '+(items.length-limit)
+ lsSpendSync()
+}
 function lsRender(){
  const k=ck(),rows=ccMonth(k,'todos')
  if(ccFilter!=='todos')lsSelected=ccFilter
- let idx=Math.max(0,cards.findIndex(c=>c.id===lsSelected))
+ let idx=cards.findIndex(c=>c.id===lsSelected)
+ if(idx<0){
+  idx=0
+  let largest=-1
+  cards.forEach((c,i)=>{
+   if(!c.banco)return
+   const value=Math.abs(ccTotal(k,c.id))
+   if(value>largest){idx=i;largest=value}
+  })
+ }
  ls('ls-card').innerHTML=ls('ls-cc-detail').innerHTML=lsCard(idx)
  const series=Array.from({length:6},(_,j)=>{
   const d=new Date(cy,cm+j-5,1),m=data[fk(d.getMonth(),d.getFullYear())]
@@ -202,15 +320,13 @@ function lsRender(){
    const height=s.v==null?0:Math.round(Math.abs(s.v)/Math.max(hi,-lo,1)*100)
    return '<button aria-label="'+s.label+' '+(s.v==null?'sem dados':fmt(s.v))+'" title="'+(s.v==null?'Sem dados':fmt(s.v))+'" onclick="lsMonth('+(i-5)+')"><span><i style="height:'+height+'%;background:'+(s.v<0?'#ff9b82':'#83f4c1')+'"></i></span>'+s.label+'</button>'
  }).join('')
- ls('ls-recent').innerHTML='<div class="ls-between"><h2>Últimas compras</h2><button class="ls-link" onclick="setCcFilter(\'todos\');goTab(\'cartao\')">Ver todas ›</button></div>'+
- (rows.length?rows.slice(0,5).map(({t,p},i)=>'<button class="ls-row" onclick="lsPurchase('+i+')"><i style="--tone:'+(CAT_DOT[t.cat]||CAT_DOT.outros)+'">'+esc((CAT_NAMES[t.cat]||'Outros')[0])+'</i><span>'+esc(t.nome)+'<small>'+esc(t.data.slice(5).split('-').reverse().join('/'))+' · '+esc(CAT_NAMES[t.cat]||'Outros')+(p.total>1?' · '+p.num+'/'+p.total:'')+'</small></span><b>'+fmt(p.valor)+'</b> ›</button>').join(''):'<p>Suas compras e parcelas aparecem aqui.</p><button class="ls-link" onclick="openCcSheet()">＋ Registrar compra</button>')
+ lsRenderSpending()
  const groups=Lastro.groups(gd().despesas,rows),pos=groups.filter(g=>g.val>0),total=pos.reduce((s,g)=>s+g.val,0)
  const segs=pos.map(g=>({...g,frac:g.val/total,color:CAT_DOT[g.cat]||CAT_DOT.outros}))
  ls('ls-categories').innerHTML='<h2>Gastos por categoria</h2>'+(segs.length?'<div class="ls-chart"><div>'+donutSvg(segs,146,60,20)+'<b>'+fmtS(total)+'</b></div><div>'+segs.map((g,i)=>'<button onclick="lsBreakdown('+i+')"><i style="background:'+g.color+'"></i>'+esc(CAT_NAMES[g.cat]||'Outros')+'<b>'+Math.round(g.frac*100)+'%</b></button>').join('')+'</div></div>'+(groups.some(g=>g.val<0)?'<p>O gráfico inclui apenas categorias com gastos líquidos positivos.</p>':''):'<p>Registre uma despesa para acompanhar seus gastos.</p>')
  lsFilter()
 }
 function lsMonth(d){const date=new Date(cy,cm+d,1);cm=date.getMonth();cy=date.getFullYear();render()}
-function lsPurchase(i){openCcSheet(ccMonth(ck(),'todos')[i].t.id)}
 function lsBreakdown(i){
  const rows=ccMonth(ck(),'todos')
  const g=Lastro.groups(gd().despesas,rows).filter(g=>g.val>0)[i]
@@ -221,7 +337,8 @@ function lsBreakdown(i){
 
 function lsBankCategory(id){
  const row=ctx.find(t=>t.id===id)
- lsDialog('Compra sincronizada','<p>'+esc(row.nome)+' · '+fmt(row.valor)+'</p><label>Categoria<select id="ls-bankcat">'+CATS.map(k=>'<option value="'+k+'" '+(row.cat===k?'selected':'')+'>'+CAT_NAMES[k]+'</option>').join('')+'</select></label><p>Data e valor vêm da Pluggy. A categoria escolhida fica neste dispositivo.</p><button id="ls-category" class="ls-action">Salvar categoria</button>')
+ const cycle=row.vencimentoFatura?'Vencimento em '+row.vencimentoFatura.split('-').reverse().join('/'):row.mesFatura?'Fatura prevista para '+row.mesFatura.split('-').reverse().join('/'):'Sem vencimento informado'
+ lsDialog('Compra sincronizada','<p>'+esc(row.nome)+' · '+fmt(row.valor)+'</p><p>Lançamento em '+esc(row.data.split('-').reverse().join('/'))+'<br>'+esc(cycle)+'</p><label>Categoria<select id="ls-bankcat">'+CATS.map(k=>'<option value="'+k+'" '+(row.cat===k?'selected':'')+'>'+CAT_NAMES[k]+'</option>').join('')+'</select></label><p>Data e valor vêm da Pluggy. A categoria escolhida fica neste dispositivo.</p><button id="ls-category" class="ls-action">Salvar categoria</button>')
  ls('ls-category').onclick=()=>{row.cat=ls('ls-bankcat').value;saveCtx();lsClose();render()}
 }
 async function lsApi(action,v={}){
@@ -327,11 +444,13 @@ async function lsOfPanel(){
   if(ls('ls-of-pause'))ls('ls-of-pause').onclick=()=>{
    if(lsBusy)return
    lastroStore.setItem(lsPreference,JSON.stringify({...cfg,enabled:false}))
+   lsSpendSync()
    lsOfStatus='As compras já importadas continuam disponíveis.';lsOfPanel()
   }
   if(cfg)ls('ls-of-forget').onclick=async()=>{
    if(lsBusy||!confirm('Parar a sincronização e remover a chave deste aparelho? As compras já importadas serão mantidas. Para revogar o consentimento, use também o app do Itaú.'))return
    lastroStore.removeItem(lsPreference)
+   lsSpendSync()
    try{await lsDeviceStore('delete');lsOfStatus='';lsClose();lsWarn('Aparelho desvinculado. Histórico mantido.')}
    catch{lsOfStatus='Sincronização interrompida. Remova o código do aparelho na Vercel.';lsOfPanel()}
   }
@@ -342,12 +461,11 @@ function lsImportBank(bank,from){
  if(errors.length)throw Error('Confira o histórico local antes de sincronizar.')
  if(JSON.stringify(payload.ctx)!==JSON.stringify(ctx)||payload.cards.length&&JSON.stringify(payload.cards)!==JSON.stringify(cards))
   throw Error('Os dados do cartão mudaram em outra janela. Reabra o Lastro antes de consultar.')
- const before=Lastro.monthlyCards(ctx,parcelasDe)
+ const before=Lastro.monthlyCards(ctx,parcelasDe,cards)
  // An old invoice with no purchase detail, or an independently entered invoice,
  // must not become a second charge when downloading the bank's transactions.
  const protectedMonths=new Set()
- const tx=bank.tx.filter(t=>{
-  const month=t.date.slice(0,7)
+ const allow=month=>{
   if(month<from)return false
   const rows=data[month]?.despesas||[]
   if(rows.some(x=>Number(x.valor)!==0&&(x.cc?!before.has(month):x.cat==='cartao'))){
@@ -355,18 +473,21 @@ function lsImportBank(bank,from){
    return false
   }
   return true
- })
- const next=Lastro.merge(cards,ctx,{...bank,tx},true)
- const retained=ctx.filter(t=>t.banco&&(t.data.slice(0,7)<from||protectedMonths.has(t.data.slice(0,7))))
+ }
+ // A fatura de janeiro pode conter compras feitas em novembro e dezembro.
+ const tx=bank.tx.filter(t=>allow(Lastro.billKey(t)))
+ const incoming=bank.cards.map(c=>({...c,bills:c.bills.map(b=>({...b,book:allow(b.due.slice(0,7))}))}))
+ const next=Lastro.merge(cards,ctx,{...bank,cards:incoming,tx},true)
+ const retained=ctx.filter(t=>t.banco&&!allow(t.mesFatura||t.data.slice(0,7)))
  for(const t of retained)if(!next.ctx.some(item=>item.id===t.id))next.ctx.push(t)
- const after=Lastro.monthlyCards(next.ctx,parcelasDe)
+ const after=Lastro.monthlyCards(next.ctx,parcelasDe,next.cards)
  const history=Lastro.withInvoices(payload.data,before,after)
  const view=Lastro.withInvoices(data,before,after)
  // Commit all three sections together. Never save other months generated just by viewing them.
  Lastro.restore(lastroStore,{data:history,cards:next.cards,ctx:next.ctx})
  const first=!cards.some(c=>c.banco)
  data=view;cards=next.cards;ctx=next.ctx
- if(first||!cards.some(c=>c.id===lsSelected))lsSelected=cards[0].id
+ if(first||!cards.some(c=>c.id===lsSelected))lsSelected=''
  if(ccFilter!=='todos'&&!cards.some(c=>c.id===ccFilter))ccFilter='todos'
  render()
  return lsCount(bank.cards.length,'cartão','cartões')+' · '+lsCount(tx.filter(t=>t.kind!=='payment'&&t.amount).length,'lançamento consultado','lançamentos consultados')+
@@ -381,7 +502,7 @@ async function lsOfSync(automatic,from){
   if(ls('ls-of-message'))ls('ls-of-message').textContent='Selecione o mês inicial.'
   return
  }
- lsBusy=true;lsLastAttempt=Date.now()
+ lsBusy=true;lsLastAttempt=Date.now();lsSpendSync()
  if(ls('ls-of-read'))ls('ls-of-read').disabled=true
  if(ls('ls-of-message'))ls('ls-of-message').textContent='Consultando a Pluggy…'
  let ok=false
@@ -394,7 +515,7 @@ async function lsOfSync(automatic,from){
   lastroStore.setItem(lsPreference,JSON.stringify({from,enabled:true,last:Date.now()}))
   ok=true
  }catch(e){lsOfStatus=e.message||'A consulta falhou. Tente novamente.'}
- finally{lsBusy=false}
+ finally{lsBusy=false;lsSpendSync()}
  if(ls('ls-of-message')){
   if(ok)lsOfPanel()
   else{ls('ls-of-read').disabled=false;ls('ls-of-message').textContent=lsOfStatus}

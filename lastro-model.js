@@ -101,18 +101,35 @@
    throw Error('Não foi possível gravar o backup. Verifique o espaço livre.')
   }
  }
+ const monthPattern=/^\d{4}-(0[1-9]|1[0-2])$/
+ function billKey(r){
+  const due=r.billDue?.slice(0,7)
+  return monthPattern.test(due)?due:monthPattern.test(r.billMonth)?r.billMonth:r.date.slice(0,7)
+ }
  function merge(cards,tx,bank,preserveHistory=false){
   let manual=tx.filter(t=>!t.banco), seen=new Set(),matches=0,ignored=0
   const previous=new Map(tx.filter(t=>t.banco).map(t=>[t.id,t]))
-  const remote=bank.cards.map(c=>({id:'of-'+c.id,nome:c.name||'Itaú',cor:'#FF862E',banco:true,final:c.last,limite:c.limit==null?null:c.limit/100,disponivel:c.available==null?null:c.available/100,vencimento:c.due,faturas:c.bills.map(b=>({data:b.due,valor:b.amount/100})),leitura:bank.read}))
+  const remote=bank.cards.map(c=>{
+   const id='of-'+c.id,prior=cards.find(x=>x.id===id)
+   const faturas=c.bills.map(b=>({data:b.due,valor:b.amount/100,...(b.book?{incluida:true}:{})}))
+   if(preserveHistory)for(const f of prior?.faturas||[]){
+    if(f.incluida&&!faturas.some(x=>x.data.slice(0,7)===f.data.slice(0,7)))faturas.push(f)
+   }
+   return {id,nome:c.name||'Itaú',cor:'#FF862E',banco:true,final:c.last,limite:c.limit==null?null:c.limit/100,disponivel:c.available==null?null:c.available/100,vencimento:c.due,faturas,leitura:bank.read,atualizacaoPluggy:bank.updated||null}
+  })
   const entries=[]
   for(const r of bank.tx){
    if(r.kind==='payment'||r.amount===0){ignored++;continue}
    const id='of-'+r.id,old=previous.get(id)
    const amount=(r.kind==='refund'?-1:1)*r.amount
+   const cycle=r.billDue||r.billMonth?{mesFatura:billKey(r),...(r.billDue?{vencimentoFatura:r.billDue}:{})}:{}
    const twin=manual.find(t=>!seen.has(t.id)&&t.data===r.date&&same(r.name)===same(t.nome)&&cents(t.valor)===amount&&Number(t.parcelas||1)===1)
-   if(twin){seen.add(twin.id);matches++;continue}
-   entries.push({id,cardId:'of-'+r.card,nome:r.name,valor:amount/100,data:r.date,cat:old?.cat||labels[r.cat]||'outros',local:r.pending?'Pendente no banco':'',parcelas:1,parcelaBanco:r.installment,quem:'Eu',banco:true})
+   if(twin){
+    seen.add(twin.id);matches++
+    if(cycle.mesFatura)manual[manual.indexOf(twin)]={...twin,...cycle,cartaoConciliado:'of-'+r.card}
+    continue
+   }
+   entries.push({id,cardId:'of-'+r.card,nome:r.name,valor:amount/100,data:r.date,...cycle,cat:old?.cat||labels[r.cat]||'outros',local:r.pending?'Pendente no banco':'',parcelas:1,parcelaBanco:r.installment,quem:'Eu',banco:true})
   }
   // A janela de consulta do banco pode mudar. Mantenha compras antigas confirmadas.
   if(preserveHistory){
@@ -122,9 +139,57 @@
   }
   return {cards:[...remote,...cards.filter(c=>!c.banco)],ctx:[...manual,...entries],matches,ignored}
  }
- function monthlyCards(tx,installments){
-  const totals=new Map()
-  for(const t of tx)for(const p of installments(t))totals.set(p.key,(totals.get(p.key)||0)+cents(p.valor))
+ // Compras pela data registrada, sem gerar parcelas futuras nem somar a fatura.
+ // today já é a data local do aparelho. A aritmética em UTC evita mudanças de horário.
+ function spending(tx,period,today,month){
+  const offset=days=>{
+   const d=new Date(today+'T00:00:00Z')
+   d.setUTCDate(d.getUTCDate()+days)
+   return d.toISOString().slice(0,10)
+  }
+  let start=today,end=today
+  if(period==='yesterday')start=end=offset(-1)
+  if(period==='week')start=offset(-6)
+  if(period==='month'){
+   start=month+'-01'
+   const [y,m]=month.split('-').map(Number)
+   const last=new Date(Date.UTC(y,m,0)).toISOString().slice(0,10)
+   end=last<today?last:today
+  }
+  // A data de lançamento das parcelas seguintes não representa uma nova compra.
+  const items=tx.filter(t=>t.data>=start&&t.data<=end&&cents(t.valor)!==0&&
+    !(t.banco&&parseInt(t.parcelaBanco,10)>1))
+   .sort((a,b)=>b.data.localeCompare(a.data))
+  return {start,end,items,total:items.reduce((sum,t)=>sum+cents(t.valor),0)/100}
+ }
+ function syncTimes(cards){
+  let read=0,updated=0
+  for(const c of cards){
+   if(!c.banco)continue
+   const when=Date.parse(c.leitura)
+   if(when>read){
+    read=when
+    updated=Date.parse(c.atualizacaoPluggy)||0
+   }
+  }
+  return {read,updated}
+ }
+ // Substitui só o subtotal do cartão correspondente quando chega a fatura oficial.
+ function monthlyCards(tx,installments,cards=[],filter='todos'){
+  const totals=new Map(),reported=new Set()
+  const include=id=>!filter||filter==='todos'||filter===id
+  const add=(k,n)=>totals.set(k,(totals.get(k)||0)+n)
+  for(const c of cards)if(c.banco&&include(c.id))for(const b of c.faturas||[]){
+   if(!b.incluida)continue
+   const k=b.data.slice(0,7)
+   reported.add(c.id+'|'+k)
+   add(k,cents(b.valor))
+  }
+  for(const t of tx){
+   const id=t.cartaoConciliado||t.cardId
+   if(!include(id))continue
+   for(const p of installments(t))if(!reported.has(id+'|'+p.key))add(p.key,cents(p.valor))
+  }
   return totals
  }
  function withInvoices(months,before,after){
@@ -138,8 +203,8 @@
    if(row&&!before.has(key)&&cents(row.valor)!==amount)
     throw Error('Já há uma fatura sem compras detalhadas em '+key.slice(5)+'/'+key.slice(0,4)+'. Confira o histórico antes de importar.')
    if(amount===0){if(idx>=0)list.splice(idx,1)}
-   else if(!row)list.push({nome:'Fatura do cartão',valor:amount/100,cat:'cartao',status:'pendente',obs:'',cc:true})
-   else if(cents(row.valor)!==amount)list[idx]={...row,valor:amount/100,status:'pendente'}
+   else if(!row)list.push({nome:'Fatura do cartão',valor:amount/100,cat:'cartao',status:'pendente',obs:'',cc:true,detalhada:true})
+   else if(cents(row.valor)!==amount)list[idx]={...row,valor:amount/100,status:'pendente',detalhada:true}
    result[key]={...month,despesas:list}
   }
   return result
@@ -151,7 +216,7 @@
   rows.forEach(r=>add(r.t.cat||'outros',r.p.valor))
   return [...vals].sort((a,b)=>b[1]-a[1]).map(([cat,n])=>({cat,val:n/100}))
  }
- const api={valid,merge,groups,cents,monthTotals,fillMonth,monthlyCards,withInvoices,storageKeys,readSaved,summary,restore}
+ const api={valid,merge,billKey,groups,cents,monthTotals,fillMonth,spending,syncTimes,monthlyCards,withInvoices,storageKeys,readSaved,summary,restore}
  if(typeof module!=='undefined')module.exports=api
  g.Lastro=api
 })(globalThis)
