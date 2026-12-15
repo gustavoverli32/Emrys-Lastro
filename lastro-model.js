@@ -1,0 +1,102 @@
+
+(function(g){
+ const cents=n=>Math.round((Number(n)||0)*100)
+ const labels={'Mercado':'mercado','Transporte':'transporte','Alimentação':'alimentacao','Lazer':'lazer','Casa':'moradia','Saúde':'saude','Compras':'compras'}
+ const same=s=>String(s).toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g,'')
+ const storageKeys=Object.freeze({
+  data:'orc-pro-v2',recs:'orc-pro-rec-v2',recsR:'orc-pro-recr-v1',
+  finData:'orc-pro-fin-v2',cards:'orc-pro-cards-v1',ctx:'orc-pro-cardtx-v1'
+ })
+ const record=o=>!!o&&typeof o==='object'&&!Array.isArray(o)
+ function validFin(f){
+  if(f==null)return true
+  if(!record(f)||('numParcelas' in f&&(!Number.isInteger(Number(f.numParcelas))||f.numParcelas<0||f.numParcelas>1200)))return false
+  if(['valorTotal','valorParcela','diaVencimento'].some(k=>k in f&&!Number.isFinite(Number(f[k]))))return false
+  if(f.parcelas!=null&&(!record(f.parcelas)||Object.entries(f.parcelas).some(([n,p])=>
+    !/^\d{1,4}$/.test(n)||!record(p)||p.comprovante!=null&&typeof p.comprovante!=='string')))return false
+  return f.amortizacoes==null||Array.isArray(f.amortizacoes)&&f.amortizacoes.every(a=>
+    record(a)&&/^[\w-]{1,100}$/.test(a.id)&&Number.isFinite(Number(a.valor))&&(!a.data||typeof a.data==='string'))
+ }
+ function valid(p){
+  const id=s=>typeof s==='string'&&/^[\w-]{1,100}$/.test(s)
+  const entry=x=>x&&typeof x.nome==='string'&&Number.isFinite(Number(x.valor))&&(!x.cat||/^[a-z_]+$/.test(x.cat))
+  return !!p&&record(p.data)&&validFin(p.finData)&&
+   Object.entries(p.data).every(([k,d])=>/^\d{4}-(0[1-9]|1[0-2])$/.test(k)&&Array.isArray(d?.receitas)&&d.receitas.every(entry)&&Array.isArray(d.despesas)&&d.despesas.every(entry))&&
+   [p.recs,p.recsR].every(a=>a==null||Array.isArray(a)&&a.every(entry))&&
+   (p.cards==null||Array.isArray(p.cards)&&p.cards.every(x=>x&&id(x.id)&&typeof x.nome==='string'&&/^#[0-9a-f]{6}$/i.test(x.cor)))&&
+   (p.ctx==null||Array.isArray(p.ctx)&&p.ctx.every(x=>entry(x)&&id(x.id)&&id(x.cardId)&&/^\d{4}-\d\d-\d\d$/.test(x.data)&&Number(x.parcelas||1)>=1&&Number(x.parcelas||1)<=360))
+ }
+ // Read only the six Lastro sections. Never create a month or a card on disk here.
+ function readSaved(store){
+  const payload={data:{},recs:[],recsR:[],finData:null,cards:[],ctx:[]}
+  const errors=[]
+  for(const [name,key] of Object.entries(storageKeys)){
+   try{
+    const raw=store.getItem(key)
+    if(raw===null||raw===undefined)continue
+    const value=JSON.parse(raw)
+    if(!valid({data:{},[name]:value}))throw Error()
+    if(value!=null)payload[name]=value
+   }catch{errors.push(name)}
+  }
+  return {payload,errors}
+ }
+ function summary(p){
+  const months=Object.keys(p.data).filter(k=>p.data[k].receitas.length||p.data[k].despesas.length).sort()
+  const count=k=>months.reduce((n,m)=>n+p.data[m][k].length,0)
+  const f=p.finData,parts=Object.values(f?.parcelas||{})
+  const payments=parts.filter(x=>x.pago).length
+  const proofs=parts.filter(x=>x.comprovante).length
+  const extra=f?.amortizacoes?.length||0
+  const financed=!!(parts.length||extra||Number(f?.numParcelas)>0)
+  const tx=p.ctx?.length||0,recurring=(p.recs?.length||0)+(p.recsR?.length||0)
+  const cards=(p.cards||[]).filter(c=>tx||c.id!=='c1'||c.nome!=='Cartão principal'||c.final||c.limite||c.dia).length
+  return {months,income:count('receitas'),expenses:count('despesas'),payments,proofs,extra,financed,tx,recurring,cards,
+    found:!!(months.length||financed||tx||recurring||cards)}
+ }
+ function restore(store,payload){
+  if(!valid(payload)||!summary(payload).found)throw Error('Backup vazio ou inválido.')
+  const changes=Object.entries(storageKeys).filter(([n])=>Object.hasOwn(payload,n)&&payload[n]!=null)
+   .map(([n,key])=>({key,before:store.getItem(key),after:JSON.stringify(payload[n])}))
+  const written=[]
+  try{
+   for(const c of changes){
+    store.setItem(c.key,c.after)
+    written.push(c)
+    if(store.getItem(c.key)!==c.after)throw Error()
+   }
+  }catch{
+   for(const c of written.reverse()){
+    if(c.before==null)store.removeItem(c.key)
+    else store.setItem(c.key,c.before)
+   }
+   throw Error('Não foi possível gravar o backup. Verifique o espaço livre.')
+  }
+ }
+ function merge(cards,tx,bank){
+  let manual=tx.filter(t=>!t.banco), seen=new Set(),matches=0,ignored=0
+  const previous=new Map(tx.filter(t=>t.banco).map(t=>[t.id,t]))
+  const remote=bank.cards.map(c=>({id:'of-'+c.id,nome:c.name||'Itaú',cor:'#FF862E',banco:true,final:c.last,limite:c.limit==null?null:c.limit/100,disponivel:c.available==null?null:c.available/100,vencimento:c.due,faturas:c.bills.map(b=>({data:b.due,valor:b.amount/100})),leitura:bank.read}))
+  const entries=[]
+  for(const r of bank.tx){
+   if(r.kind==='payment'||r.amount===0){ignored++;continue}
+   const id='of-'+r.id,old=previous.get(id)
+   const amount=(r.kind==='refund'?-1:1)*r.amount
+   const twin=manual.find(t=>!seen.has(t.id)&&t.data===r.date&&same(r.name)===same(t.nome)&&cents(t.valor)===amount&&Number(t.parcelas||1)===1)
+   if(twin){seen.add(twin.id);matches++;continue}
+   entries.push({id,cardId:'of-'+r.card,nome:r.name,valor:amount/100,data:r.date,cat:old?.cat||labels[r.cat]||'outros',local:r.pending?'Pendente no banco':'',parcelas:1,parcelaBanco:r.installment,quem:'Eu',banco:true})
+  }
+  return {cards:[...remote,...cards.filter(c=>!c.banco)],ctx:[...manual,...entries],matches,ignored}
+ }
+ function groups(expenses,rows){
+  const vals=new Map()
+  function add(k,n){vals.set(k,(vals.get(k)||0)+cents(n))}
+  expenses.filter(e=>!e.cc).forEach(e=>add(e.cat||'outros',e.valor))
+  rows.forEach(r=>add(r.t.cat||'outros',r.p.valor))
+  return [...vals].sort((a,b)=>b[1]-a[1]).map(([cat,n])=>({cat,val:n/100}))
+ }
+ const api={valid,merge,groups,cents,storageKeys,readSaved,summary,restore}
+ if(typeof module!=='undefined')module.exports=api
+ g.Lastro=api
+})(globalThis)
+

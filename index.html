@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <meta name="apple-mobile-web-app-title" content="Lastro" />
@@ -12,12 +12,6 @@
 <link rel="icon" type="image/svg+xml" href="icon.svg" />
 <title>Emrys Lastro — Finanças pessoais</title>
 
-<!-- Fonts: Plus Jakarta Sans & JetBrains Mono -->
-<link rel="preconnect" href="https://api.fontshare.com">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700,800&display=swap" rel="stylesheet" />
-<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@1&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
 
 <style>
   :root {
@@ -1030,6 +1024,7 @@
   .menu-item.danger { color: var(--rose); border-color: var(--rose-border); background: var(--rose-glow); }
   .menu-sub { font-size: 10.5px; color: var(--text-muted); margin: -6px 0 10px; }
 </style>
+<link href="lastro.css?v=7" rel="stylesheet" />
 </head>
 <body>
 <div class="app">
@@ -1042,11 +1037,11 @@
         <rect x="28" y="39" width="28" height="12" rx="2" fill="#FFFFFF"/>
         <rect x="16" y="60" width="64" height="14" rx="3" fill="#FFA260"/>
       </svg>
-      <div class="hdr-lockup" onclick="openSyncModal()" style="cursor:pointer;" title="Sincronização na Nuvem">
+      <div class="hdr-lockup" onclick="openSyncModal()" style="cursor:pointer;" title="Backup e dados locais">
         <span class="hdr-eyebrow">Emrys</span>
         <div style="display:flex; align-items:center; gap:6px;">
           <span class="hdr-title">Lastro</span>
-          <span id="syncBadge" style="display:inline-flex; align-items:center; gap:4px; font-size:9px; font-weight:700; padding:2px 7px; border-radius:99px; background:rgba(37,211,102,0.15); color:#25D366; border:1px solid rgba(37,211,102,0.3);">🟢 Nuvem</span>
+          <span id="syncBadge" style="display:inline-flex; align-items:center; gap:4px; font-size:9px; font-weight:700; padding:2px 7px; border-radius:99px; background:rgba(245,158,11,0.15); color:#F59E0B; border:1px solid rgba(245,158,11,0.3);">Local</span>
         </div>
       </div>
     </div>
@@ -1061,6 +1056,7 @@
     </div>
   </div>
 
+  <div class="ls-head"><h1 id="ls-title">Visão geral</h1><button class="ls-icon" id="ls-eye" onclick="lsHide()" aria-label="Ocultar valores"></button><button class="ls-action" onclick="lsQuick()">＋ Novo<span> lançamento</span></button></div>
   <!-- NAVEGAÇÃO SUPERIOR DE ABAS (ÍCONES VETORIAIS MODERNOS) -->
   <div class="nav-wrapper">
     <div class="nav">
@@ -1095,13 +1091,15 @@
     </div>
   </div>
 
+  <div id="ls-notice" role="status"></div>
   <!-- TAB: VISÃO GERAL -->
   <div id="tab-dash">
+    <button id="ls-records" class="ls-records" onclick="lsReview()" hidden><span>Dados deste aparelho</span><b>Conferir dados ›</b></button>
     <div class="glass-card hero">
       <div class="hero-eyebrow">Saldo do mês</div>
       <div class="hero-amount" id="heroAmt">R$ 0,00</div>
       
-      <div class="hero-grid">
+      <div id="ls-trend"></div><div class="hero-grid">
         <div class="metric-pill">
           <span class="mp-lbl">Receitas</span>
           <span class="mp-val g" id="metaR">—</span>
@@ -1121,6 +1119,7 @@
       </div>
     </div>
 
+    <section class="ls-box" id="ls-card"></section>
     <div class="glass-card" id="progressBlock">
       <div class="progress-header">
         <span class="progress-title">Orçamento Utilizado</span>
@@ -1135,6 +1134,7 @@
       </div>
     </div>
 
+    <section class="ls-box" id="ls-recent"></section><section class="ls-box" id="ls-categories"></section>
     <div class="sec">
       <div class="sec-head">
         <span class="sec-title">Receitas do Mês</span>
@@ -1187,7 +1187,7 @@
           <input id="dNome" placeholder="Descrição" style="min-width:140px" />
           <input id="dVal" type="number" placeholder="Valor" min="0" step="0.01" inputmode="decimal" style="max-width:120px" />
           <select id="dCat">
-            <option value="moradia">Moradia</option>
+            <option value="moradia">Moradia</option><option value="mercado">Mercado</option><option value="compras">Compras</option>
             <option value="cartao">Cartão de crédito</option>
             <option value="transporte">Transporte</option>
             <option value="alimentacao">Alimentação</option>
@@ -1215,7 +1215,7 @@
   <!-- TAB: CARTÃO DE CRÉDITO -->
   <div id="tab-cartao" style="display:none">
     <div class="cc-strip" id="ccCardStrip"></div>
-    <div class="glass-card hero" id="ccHero"></div>
+    <div id="ls-cc-detail" class="ls-box"></div><div class="glass-card hero" id="ccHero"></div>
     <div id="ccCatBox"></div>
     <div id="ccTopBox"></div>
     <div class="sec">
@@ -1223,7 +1223,7 @@
         <span class="sec-title">Compras do Mês</span>
         <span class="sec-total" style="color:var(--text-secondary)" id="ccListCount">—</span>
       </div>
-      <div id="ccList"></div>
+      <div class="ls-filters"><input type="search" id="ls-search" placeholder="Buscar compra" aria-label="Buscar compra" oninput="lsFilter()"><select aria-label="Filtrar categoria" id="ls-filter" onchange="lsFilter()"></select></div><div id="ls-found"></div><div id="ccList"></div>
     </div>
     <div id="ccFutBox"></div>
   </div>
@@ -1239,7 +1239,7 @@
           <input id="recNome" placeholder="Descrição" style="min-width:140px" />
           <input id="recVal" type="number" placeholder="Valor padrão" min="0" step="0.01" inputmode="decimal" />
           <select id="recCat">
-            <option value="moradia">Moradia</option>
+            <option value="moradia">Moradia</option><option value="mercado">Mercado</option><option value="compras">Compras</option>
             <option value="cartao">Cartão de crédito</option>
             <option value="transporte">Transporte</option>
             <option value="alimentacao">Alimentação</option>
@@ -1270,6 +1270,13 @@
 
   <!-- TAB: FINANCIAMENTO (DASHBOARD REFORMULADO) -->
   <div id="tab-financiamento" style="display:none">
+    <div id="ls-no-finance" class="ls-box" hidden>
+      <h2>Nenhum financiamento salvo</h2>
+      <p>Se você já registrou parcelas, confira os dados no ícone do Lastro usado na época ou restaure um backup.</p>
+      <button class="ls-action" onclick="lsReview()">Conferir dados</button>
+      <button class="ls-link" onclick="openFinConfigModal()">Cadastrar financiamento</button>
+    </div>
+    <div id="ls-finance-record">
     
     <!-- CARD HERO DO VEÍCULO & GAUGE DE QUITAÇÃO -->
     <div class="glass-card fin-hero-card">
@@ -1362,6 +1369,7 @@
 
   </div>
 
+  </div>
   <!-- TAB: HISTÓRICO -->
   <div id="tab-historico" style="display:none">
     <div class="sec">
@@ -1390,7 +1398,7 @@
     <span class="tab-item-icon">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/></svg>
     </span>
-    <span>Visão Geral</span>
+    <span>Início</span>
   </button>
   <button class="tab-item" id="botTab-despesas" onclick="goTab('despesas', this)">
     <span class="tab-item-icon">
@@ -1416,6 +1424,7 @@
     </span>
     <span>Receitas</span>
   </button>
+<button class="tab-item" id="botTab-mais" onclick="lsMore()"><span class="tab-item-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></span><span>Mais</span></button>
   <button class="tab-item" id="botTab-historico" onclick="goTab('historico', this)">
     <span class="tab-item-icon">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8v4l3 3"/><circle cx="12" cy="12" r="9"/><path d="M3.05 11a9 9 0 1 1 .5 4m-.5 5v-5h5"/></svg>
@@ -1555,12 +1564,13 @@
 </div>
 
 
+<dialog id="ls-dialog"></dialog><script src="finance-utils.js"></script><script src="lastro-model.js?v=7"></script><script src="lastro.js?v=7"></script>
 <script>
 /* ── ESTADO & CONSTANTES DA APLICAÇÃO ── */
 const MN=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
-const CAT_DOT={moradia:'#A1A1AA',cartao:'#60A5FA',transporte:'#94A3B8',alimentacao:'#FBBF24',saude:'#34D399',lazer:'#A78BFA',educacao:'#F87171',servicos:'#38BDF8',outros:'#71717A'};
-const CATS=['moradia','cartao','transporte','alimentacao','saude','lazer','educacao','servicos','outros'];
-const CAT_NAMES={moradia:'Moradia',cartao:'Cartão de crédito',transporte:'Transporte',alimentacao:'Alimentação',saude:'Saúde',lazer:'Lazer',educacao:'Educação',servicos:'Serviços',outros:'Outros'};
+const CAT_DOT={mercado:'#5FE6AF',compras:'#EB8DAD',moradia:'#A1A1AA',cartao:'#60A5FA',transporte:'#889Eff',alimentacao:'#FF9964',saude:'#34D399',lazer:'#A78BFA',educacao:'#F87171',servicos:'#38BDF8',outros:'#71717A'};
+const CATS=['mercado','compras','moradia','cartao','transporte','alimentacao','saude','lazer','educacao','servicos','outros'];
+const CAT_NAMES={mercado:'Mercado',compras:'Compras',moradia:'Moradia',cartao:'Cartão de crédito',transporte:'Transporte',alimentacao:'Alimentação',saude:'Saúde',lazer:'Lazer',educacao:'Educação',servicos:'Serviços',outros:'Outros'};
 
 // SVG Icons Snippets
 const SVG_EDIT = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>`;
@@ -1576,14 +1586,8 @@ const CARD_CORES = ['#60A5FA', '#34D399', '#FBBF24', '#A78BFA', '#94A3B8', '#E2E
 
 let cm = new Date().getMonth(), cy = new Date().getFullYear();
 let data = {}, recs = [];
-let finData = {
-  veiculo: 'Carro Financiado',
-  valorTotal: 48000,
-  numParcelas: 48,
-  valorParcela: 1000,
-  diaVencimento: 10,
-  parcelas: {}
-};
+let finData = {veiculo:'',valorTotal:0,numParcelas:0,valorParcela:0,diaVencimento:10,parcelas:{}};
+let purchasesChanged=false;
 
 let editMode = null, editIdx = null;
 let cards = [], ctx = [], recsR = [];
@@ -1591,66 +1595,74 @@ let ccFilter = 'todos', ccEditId = null, newCardCor = CARD_CORES[0], pendingCard
 let rowMenu = null;
 let currentProofParcela = null;
 let currentFinFilter = 'todas';
+const makeId = prefix => `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
 const fk = (m, y) => `${y}-${String(m + 1).padStart(2, '0')}`;
 const ck = () => fk(cm, cy);
-const fmt = v => 'R$ ' + Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const fmtS = v => { v = Number(v); if (Math.abs(v) >= 10000) return 'R$' + (v / 1000).toFixed(1) + 'k'; return fmt(v); };
+const fmt = v => lsHidden ? '••••••' : 'R$ ' + Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmtS = v => { if(lsHidden)return '••••••'; v = Number(v); if (Math.abs(v) >= 10000) return 'R$' + (v / 1000).toFixed(1) + 'k'; return fmt(v); };
 
 /* ── LOCALSTORAGE & INITIALIZATION ── */
 function load() {
-  try { const r = localStorage.getItem('orc-pro-v2'); if (r) data = JSON.parse(r); } catch (e) { data = {}; }
-  try { const r = localStorage.getItem('orc-pro-rec-v2'); if (r) recs = JSON.parse(r); } catch (e) { recs = []; }
-  try { const r = localStorage.getItem('orc-pro-recr-v1'); if (r) recsR = JSON.parse(r); } catch (e) { recsR = []; }
-  if (!Array.isArray(recsR)) recsR = [];
-  try { const r = localStorage.getItem('orc-pro-fin-v2'); if (r) finData = Object.assign(finData, JSON.parse(r)); } catch (e) { }
-  try { const r = localStorage.getItem('orc-pro-cards-v1'); if (r) cards = JSON.parse(r); } catch (e) { cards = []; }
-  try { const r = localStorage.getItem('orc-pro-cardtx-v1'); if (r) ctx = JSON.parse(r); } catch (e) { ctx = []; }
-  if (!Array.isArray(cards) || !cards.length) { cards = [{ id: 'c1', nome: 'Cartão principal', cor: CARD_CORES[0] }]; saveCards(); }
-  if (!Array.isArray(ctx)) ctx = [];
+  const {payload,errors}=Lastro.readSaved(lastroStore);
+  if(errors.length){lsReadProblem(errors);return}
+  data=payload.data;recs=payload.recs;recsR=payload.recsR;
+  cards=payload.cards;ctx=payload.ctx;
+  if(payload.finData)finData={...finData,...payload.finData,parcelas:payload.finData.parcelas||{}};
+  if(lsExample)finData={...finData,veiculo:'Carro Financiado',valorTotal:48000,numParcelas:48,valorParcela:1000};
+  lsShowRecords(payload);
+  const normalize=(items,field,kind)=>dedupeRecurring(items).map((r,i)=>{
+    if(r.id)return r
+    const prior=Object.values(data).map(d=>d[field].find(e=>e.nome===r.nome&&e.recurringId)).find(Boolean)
+    return {...r,id:prior?.recurringId||'local-'+kind+'-'+i}
+  })
+  recs=normalize(recs,'despesas','rec')
+  recsR=normalize(recsR,'receitas','recr')
+  if (!cards.length) cards = [{ id: 'c1', nome: 'Cartão principal', cor: CARD_CORES[0] }];
   ensure();
   render();
 }
 
 const triggerCloudSync = () => { if (typeof window.syncToCloud === 'function') window.syncToCloud(); };
 const saveAllLocal = () => {
-  try { localStorage.setItem('orc-pro-v2', JSON.stringify(data)); } catch (e) {}
-  try { localStorage.setItem('orc-pro-rec-v2', JSON.stringify(recs)); } catch (e) {}
-  try { localStorage.setItem('orc-pro-recr-v1', JSON.stringify(recsR)); } catch (e) {}
-  try { localStorage.setItem('orc-pro-fin-v2', JSON.stringify(finData)); } catch (e) {}
-  try { localStorage.setItem('orc-pro-cards-v1', JSON.stringify(cards)); } catch (e) {}
-  try { localStorage.setItem('orc-pro-cardtx-v1', JSON.stringify(ctx)); } catch (e) {}
+  try { lastroStore.setItem('orc-pro-v2', JSON.stringify(data)); } catch (e) {lsWarn('Falha ao gravar no navegador. Exporte um backup.');throw e}
+  try { lastroStore.setItem('orc-pro-rec-v2', JSON.stringify(recs)); } catch (e) {lsWarn('Falha ao gravar no navegador. Exporte um backup.');throw e}
+  try { lastroStore.setItem('orc-pro-recr-v1', JSON.stringify(recsR)); } catch (e) {lsWarn('Falha ao gravar no navegador. Exporte um backup.');throw e}
+  try { lastroStore.setItem('orc-pro-fin-v2', JSON.stringify(finData)); } catch (e) {lsWarn('Falha ao gravar no navegador. Exporte um backup.');throw e}
+  try { lastroStore.setItem('orc-pro-cards-v1', JSON.stringify(cards)); } catch (e) {lsWarn('Falha ao gravar no navegador. Exporte um backup.');throw e}
+  try { lastroStore.setItem('orc-pro-cardtx-v1', JSON.stringify(ctx)); } catch (e) {lsWarn('Falha ao gravar no navegador. Exporte um backup.');throw e}
 };
 
-const save = () => { try { localStorage.setItem('orc-pro-v2', JSON.stringify(data)); } catch (e) {} triggerCloudSync(); };
-const saveR = () => { try { localStorage.setItem('orc-pro-rec-v2', JSON.stringify(recs)); } catch (e) {} triggerCloudSync(); };
-const saveRR = () => { try { localStorage.setItem('orc-pro-recr-v1', JSON.stringify(recsR)); } catch (e) {} triggerCloudSync(); };
-const saveFin = () => { try { localStorage.setItem('orc-pro-fin-v2', JSON.stringify(finData)); } catch (e) {} triggerCloudSync(); };
-const saveCards = () => { try { localStorage.setItem('orc-pro-cards-v1', JSON.stringify(cards)); } catch (e) {} triggerCloudSync(); };
-const saveCtx = () => { try { localStorage.setItem('orc-pro-cardtx-v1', JSON.stringify(ctx)); } catch (e) {} triggerCloudSync(); };
+const save = () => { try { lastroStore.setItem('orc-pro-v2', JSON.stringify(data)); } catch (e) {lsWarn("Não foi possível gravar. Faça um backup antes de sair.");throw e} triggerCloudSync(); };
+const saveR = () => { try { lastroStore.setItem('orc-pro-rec-v2', JSON.stringify(recs)); } catch (e) {lsWarn("Não foi possível gravar. Faça um backup antes de sair.");throw e} triggerCloudSync(); };
+const saveRR = () => { try { lastroStore.setItem('orc-pro-recr-v1', JSON.stringify(recsR)); } catch (e) {lsWarn("Não foi possível gravar. Faça um backup antes de sair.");throw e} triggerCloudSync(); };
+const saveFin = () => { try { lastroStore.setItem('orc-pro-fin-v2', JSON.stringify(finData)); } catch (e) {lsWarn("Não foi possível gravar. Faça um backup antes de sair.");throw e} triggerCloudSync(); };
+const saveCards = () => { try { lastroStore.setItem('orc-pro-cards-v1', JSON.stringify(cards)); } catch (e) {lsWarn("Não foi possível gravar. Faça um backup antes de sair.");throw e} triggerCloudSync(); };
+const saveCtx = () => { try { lastroStore.setItem('orc-pro-cardtx-v1', JSON.stringify(ctx)); purchasesChanged=true; } catch (e) {lsWarn("Não foi possível gravar. Faça um backup antes de sair.");throw e} triggerCloudSync(); };
 const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 function ensure() {
   const k = ck();
   if (!data[k]) {
     data[k] = {
-      receitas: recsR.map(r => ({ nome: r.nome, valor: Number(r.valor) || 0 })),
-      despesas: recs.map(r => ({ nome: r.nome, valor: Number(r.valor) || 0, cat: r.cat || 'outros', status: 'pendente', obs: '' }))
+      receitas: recsR.map(r => ({ recurringId: r.id, nome: r.nome, valor: Number(r.valor) || 0 })),
+      despesas: recs.map(r => ({ recurringId: r.id, nome: r.nome, valor: Number(r.valor) || 0, cat: r.cat || 'outros', status: 'pendente', obs: '' }))
     };
   } else {
     const d = data[k];
     if (!Array.isArray(d.receitas)) d.receitas = [];
     if (!Array.isArray(d.despesas)) d.despesas = [];
 
+    if(k<hoje().slice(0,7))return
     recsR.forEach(r => {
-      if (!d.receitas.some(x => x.nome === r.nome)) {
-        d.receitas.push({ nome: r.nome, valor: Number(r.valor) || 0 });
+      if (!d.receitas.some(x => x.recurringId === r.id || (!x.recurringId && x.nome === r.nome))) {
+        d.receitas.push({ recurringId: r.id, nome: r.nome, valor: Number(r.valor) || 0 });
       }
     });
 
     recs.forEach(r => {
-      if (!d.despesas.some(x => x.nome === r.nome)) {
-        d.despesas.push({ nome: r.nome, valor: Number(r.valor) || 0, cat: r.cat || 'outros', status: 'pendente', obs: '' });
+      if (!d.despesas.some(x => x.recurringId === r.id || (!x.recurringId && x.nome === r.nome))) {
+        d.despesas.push({ recurringId: r.id, nome: r.nome, valor: Number(r.valor) || 0, cat: r.cat || 'outros', status: 'pendente', obs: '' });
       }
     });
   }
@@ -1684,10 +1696,10 @@ function render() {
   document.getElementById('dTot').textContent = fmt(totD);
 
   // PROGRESS BAR DO MÊS
-  const pct = totR > 0 ? Math.min(Math.round(totD / totR * 100), 999) : 0;
+  const pct = totR > 0 ? Math.max(0,Math.min(Math.round(totD / totR * 100),999)) : totD > 0 ? 100 : 0;
   const cls = pct < 75 ? 'ok' : pct < 100 ? 'warn' : 'over';
   const badge = document.getElementById('progPct');
-  badge.textContent = pct + '%';
+  badge.textContent = totR<=0 ? "Sem receita" : pct + "%";
   badge.className = 'progress-pct-badge ' + cls;
   
   const fill = document.getElementById('progFill');
@@ -1701,7 +1713,7 @@ function render() {
   document.getElementById('dashRlist').innerHTML = d.receitas.length
     ? d.receitas.map(i => `<div class="item-card">
         <div class="item-dot" style="background:var(--emerald); color:var(--emerald)"></div>
-        <div class="item-body"><div class="item-name">${i.nome}</div></div>
+        <div class="item-body"><div class="item-name">${esc(i.nome)}</div></div>
         <span class="item-val g">${fmt(i.valor)}</span>
       </div>`).join('')
     : `<div class="empty-state">Sem receitas cadastradas neste mês</div>`;
@@ -1710,8 +1722,8 @@ function render() {
     ? d.despesas.map(i => `<div class="item-card">
         <div class="item-dot" style="background:${CAT_DOT[i.cat] || CAT_DOT.outros}; color:${CAT_DOT[i.cat] || CAT_DOT.outros}"></div>
         <div class="item-body">
-          <div class="item-name">${i.nome}</div>
-          ${i.obs ? `<div class="item-sub">${i.obs}</div>` : ''}
+          <div class="item-name">${esc(i.nome)}</div>
+          ${i.obs ? `<div class="item-sub">${esc(i.obs)}</div>` : ''}
         </div>
         <span class="item-val r">${fmt(i.valor)}</span>
         <span class="st-btn ${i.status === 'pago' ? 'st-pago' : 'st-pend'}">${i.status === 'pago' ? 'Pago' : 'Pendente'}</span>
@@ -1722,7 +1734,7 @@ function render() {
   document.getElementById('rList').innerHTML = d.receitas.length
     ? d.receitas.map((i, idx) => `<div class="item-card">
         <div class="item-dot" style="background:var(--emerald); color:var(--emerald)"></div>
-        <div class="item-body"><div class="item-name">${i.nome}</div></div>
+        <div class="item-body"><div class="item-name">${esc(i.nome)}</div></div>
         <span class="item-val g">${fmt(i.valor)}</span>
         <button class="act-btn" onclick="openRowMenu('receita',${idx})" title="Ações">${SVG_DOTS}</button>
       </div>`).join('')
@@ -1733,8 +1745,8 @@ function render() {
     ? d.despesas.map((i, idx) => `<div class="item-card">
         <div class="item-dot" style="background:${CAT_DOT[i.cat] || CAT_DOT.outros}; color:${CAT_DOT[i.cat] || CAT_DOT.outros}"></div>
         <div class="item-body">
-          <div class="item-name">${i.nome}</div>
-          ${i.obs ? `<div class="item-sub">${i.obs}</div>` : ''}
+          <div class="item-name">${esc(i.nome)}</div>
+          ${i.obs ? `<div class="item-sub">${esc(i.obs)}</div>` : ''}
         </div>
         <span class="item-val r">${fmt(i.valor)}</span>
         <button class="st-btn ${i.status === 'pago' ? 'st-pago' : 'st-pend'}" onclick="togD(${idx})">${i.status === 'pago' ? 'Pago' : 'Pendente'}</button>
@@ -1747,7 +1759,7 @@ function render() {
     ? recs.map((i, idx) => `<div class="item-card">
         <div class="item-dot" style="background:${CAT_DOT[i.cat] || CAT_DOT.outros}; color:${CAT_DOT[i.cat] || CAT_DOT.outros}"></div>
         <div class="item-body">
-          <div class="item-name">${i.nome}</div>
+          <div class="item-name">${esc(i.nome)}</div>
           <div class="item-sub">${CAT_NAMES[i.cat] || i.cat}</div>
         </div>
         <span class="item-val m">${Number(i.valor) > 0 ? fmt(i.valor) : 'variável'}</span>
@@ -1760,7 +1772,7 @@ function render() {
     ? recsR.map((i, idx) => `<div class="item-card">
         <div class="item-dot" style="background:var(--emerald); color:var(--emerald)"></div>
         <div class="item-body">
-          <div class="item-name">${i.nome}</div>
+          <div class="item-name">${esc(i.nome)}</div>
           <div class="item-sub">Lançada todo mês</div>
         </div>
         <span class="item-val g">${Number(i.valor) > 0 ? fmt(i.valor) : 'variável'}</span>
@@ -1771,6 +1783,7 @@ function render() {
   renderCartao();
   renderFinanciamento();
   renderHist();
+  lsRender();
 }
 
 /* ── MÓDULO DE FINANCIAMENTO (REFORMULADO) ── */
@@ -1782,6 +1795,10 @@ function filterFin(filterType, btnEl) {
 }
 
 function renderFinanciamento() {
+  const hasFinance=Lastro.summary({data:{},finData}).financed;
+  document.getElementById('ls-no-finance').hidden=hasFinance;
+  document.getElementById('ls-finance-record').hidden=!hasFinance;
+  if(!hasFinance)return;
   document.getElementById('finVeiculoNome').textContent = finData.veiculo || 'Carro Financiado';
   const totalParcelas = Number(finData.numParcelas) || 48;
   const valorParc = Number(finData.valorParcela) || 0;
@@ -1826,8 +1843,8 @@ function renderFinanciamento() {
         <div class="item-card" style="margin-bottom:6px;">
           <div class="item-dot" style="background:var(--emerald); color:var(--emerald)"></div>
           <div class="item-body">
-            <div class="item-name">${a.obs || 'Amortização Extra'}</div>
-            <div class="item-sub">Data: ${a.data ? a.data.split('-').reverse().join('/') : '-'}</div>
+            <div class="item-name">${esc(a.obs || 'Amortização Extra')}</div>
+            <div class="item-sub">Data: ${a.data ? esc(a.data.split('-').reverse().join('/')) : '-'}</div>
           </div>
           <span class="item-val g" style="font-size:13px;">-${fmt(a.valor)}</span>
           <button class="act-btn del" onclick="delAmortizacao('${a.id}')" title="Excluir Amortização">✕</button>
@@ -1969,7 +1986,7 @@ function saveFinConfig() {
   for (let i = 1; i <= finData.numParcelas; i++) {
     if (!finData.parcelas[i]) {
       finData.parcelas[i] = { pago: false, valor: newValorParc };
-    } else {
+    } else if (!finData.parcelas[i].pago) {
       finData.parcelas[i].valor = newValorParc;
     }
   }
@@ -2031,7 +2048,7 @@ function openProofModal(pNum) {
   const btnDel = document.getElementById('btnDeleteProof');
   const label = document.getElementById('uploadBtnLabel');
 
-  if (pInfo.comprovante) {
+  if (pInfo.comprovante && /^data:(image\/[\w+.-]+|application\/pdf);base64,[\w+/=\s]+$/i.test(pInfo.comprovante)) {
     if (pInfo.comprovanteType && pInfo.comprovanteType.includes('pdf')) {
       box.innerHTML = `<div style="text-align:center; padding:20px;">
         <span style="font-size:40px; display:block; margin-bottom:8px;">📄</span>
@@ -2092,7 +2109,7 @@ function removeProof() {
 
 /* ── HISTÓRICO MENSAL ── */
 function renderHist() {
-  const keys = Object.keys(data).sort().reverse();
+  const keys = Lastro.summary({data}).months.reverse();
   const ccArr = keys.map(k => calcCC(data[k]));
 
   if (!keys.length) {
@@ -2222,7 +2239,7 @@ function openEditR(idx) {
   const i = gd().receitas[idx];
   document.getElementById('modalTitle').textContent = 'Editar Receita';
   document.getElementById('modalFields').innerHTML = `
-    <input id="eNome" class="form-input" value="${i.nome}" placeholder="Descrição" style="flex:1; min-width:140px;" />
+    <input id="eNome" class="form-input" value="${esc(i.nome)}" placeholder="Descrição" style="flex:1; min-width:140px;" />
     <input id="eVal" type="number" class="form-input" value="${i.valor}" placeholder="Valor" style="max-width:120px;" />`;
   document.getElementById('editModal').style.display = 'flex';
 }
@@ -2233,7 +2250,7 @@ function openEditD(idx) {
   const i = gd().despesas[idx];
   document.getElementById('modalTitle').textContent = 'Editar Despesa';
   document.getElementById('modalFields').innerHTML = `
-    <input id="eNome" class="form-input" value="${i.nome}" placeholder="Descrição" style="flex:1; min-width:140px;" />
+    <input id="eNome" class="form-input" value="${esc(i.nome)}" placeholder="Descrição" style="flex:1; min-width:140px;" />
     <input id="eVal" type="number" class="form-input" value="${i.valor}" placeholder="Valor" style="max-width:120px;" />
     <select id="eCat" class="form-input" style="flex:1;">
       ${CATS.map(c => `<option value="${c}" ${c === i.cat ? 'selected' : ''}>${CAT_NAMES[c]}</option>`).join('')}
@@ -2292,7 +2309,7 @@ function ccMonth(key, cardId) {
   });
   return rows.sort((a, b) => String(b.t.data).localeCompare(String(a.t.data)));
 }
-const ccTotal = (key, cardId) => ccMonth(key, cardId).reduce((a, r) => a + r.p.valor, 0);
+const ccTotal = (key, cardId) => ccMonth(key, cardId).reduce((a,r)=>a+Lastro.cents(r.p.valor),0)/100;
 
 // A fatura fechada de cada mês vira uma linha única na aba Despesas.
 function syncCC() {
@@ -2311,17 +2328,19 @@ function syncCC() {
     }
     const d = data[k];
     if (!Array.isArray(d.despesas)) d.despesas = [];
-    const tot = ccTotal(k, 'todos');
+    const tot = Math.round(ccTotal(k, 'todos')*100)/100;
     const idx = d.despesas.findIndex(x => x.cc);
-    if (tot > 0) {
+    if (tot !== 0) {
       const prev = idx >= 0 ? d.despesas[idx] : null;
-      const row = { nome: 'Fatura do cartão', valor: Math.round(tot * 100) / 100, cat: 'cartao', status: prev ? prev.status : 'pendente', obs: '', cc: true };
-      if (idx >= 0) d.despesas[idx] = row; else d.despesas.push(row);
-    } else if (idx >= 0) {
+      const row = { nome: 'Fatura do cartão', valor: Math.round(tot * 100) / 100, cat: 'cartao', status: prev && Math.round(Number(prev.valor)*100)===Math.round(tot*100) ? prev.status : 'pendente', obs: '', cc: true };
+      if (idx >= 0) {
+        if (Math.round(Number(prev.valor)*100)!==Math.round(tot*100)) d.despesas[idx] = {...prev,valor:row.valor,status:row.status};
+      } else d.despesas.push(row);
+    } else if (idx >= 0 && (purchasesChanged || ccMonth(k,'todos').length)) {
       d.despesas.splice(idx, 1);
     }
   });
-  save();
+  if(purchasesChanged){save();purchasesChanged=false}
 }
 
 function donutSvg(segs, size, r, sw) {
@@ -2336,7 +2355,7 @@ function donutSvg(segs, size, r, sw) {
     <circle cx="${c}" cy="${c}" r="${r}" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="${sw}" />${arcs}</svg>`;
 }
 
-function setCcFilter(id) { ccFilter = id; renderCartao(); }
+function setCcFilter(id) { ccFilter = id; renderCartao(); lsRender(); }
 
 function renderCartao() {
   const k = ck();
@@ -2349,7 +2368,7 @@ function renderCartao() {
     `<button class="cc-chip cc-chip-add" onclick="openCardSheet()">+ Cartão</button>`;
 
   const rows = ccMonth(k, ccFilter);
-  const total = rows.reduce((a, r) => a + r.p.valor, 0);
+  const total = rows.reduce((a,r)=>a+Lastro.cents(r.p.valor),0)/100;
   const parcelado = rows.filter(r => r.p.total > 1).reduce((a, r) => a + r.p.valor, 0);
   const avista = total - parcelado;
   const alvo = ccFilter === 'todos'
@@ -2370,7 +2389,7 @@ function renderCartao() {
   document.getElementById('ccHero').innerHTML = `
     <div class="cc-hero-top">
       <div>
-        <div class="hero-eyebrow">Fatura de ${MN[cm]} ${cy}</div>
+        <div class="hero-eyebrow">Compras de ${MN[cm]} ${cy}</div>
         <div class="cc-hero-amt">${fmt(total)}</div>
       </div>
       <span class="cc-tag">${esc(alvo)}</span>
@@ -2384,8 +2403,9 @@ function renderCartao() {
   // GASTO POR CATEGORIA
   const byCat = {};
   rows.forEach(r => { const c = r.t.cat || 'outros'; byCat[c] = (byCat[c] || 0) + r.p.valor; });
-  const segs = Object.keys(byCat).sort((a, b) => byCat[b] - byCat[a])
-    .map(c => ({ cat: c, val: byCat[c], color: CAT_DOT[c] || CAT_DOT.outros, frac: total > 0 ? byCat[c] / total : 0 }));
+  const chartTotal=Object.values(byCat).reduce((s,n)=>s+Math.max(n,0),0);
+  const segs = Object.keys(byCat).filter(c=>byCat[c]>0).sort((a, b) => byCat[b] - byCat[a])
+    .map(c => ({ cat: c, val: byCat[c], color: CAT_DOT[c] || CAT_DOT.outros, frac: chartTotal > 0 ? byCat[c] / chartTotal : 0 }));
 
   document.getElementById('ccCatBox').innerHTML = segs.length ? `
     <div class="glass-card">
@@ -2398,7 +2418,7 @@ function renderCartao() {
           ${donutSvg(segs, 112, 46, 14)}
           <div class="cc-donut-center">
             <span class="cc-donut-val">${fmtS(total)}</span>
-            <span class="cc-donut-lbl">Fatura</span>
+            <span class="cc-donut-lbl">Compras</span>
           </div>
         </div>
         <div class="donut-legend">
@@ -2435,6 +2455,7 @@ function renderCartao() {
         const c = cardById(r.t.cardId);
         const dt = String(r.t.data).split('-');
         const sub = [
+          r.t.banco ? "Open Finance" : "",r.t.parcelaBanco ? esc(r.t.parcelaBanco) : "",
           `${dt[2]}/${dt[1]}`,
           r.t.local ? esc(r.t.local) : '',
           r.t.quem && r.t.quem !== 'Eu' ? esc(r.t.quem) : '',
@@ -2483,6 +2504,7 @@ function renderCartao() {
 
 /* ── LANÇAMENTO DE COMPRA ── */
 function openCcSheet(txId) {
+  if(txId && ctx.find(t=>t.id===txId)?.banco)return lsBankCategory(txId);
   if (!cards.length) { openCardSheet(); return; }
   ccEditId = txId || null;
   const t = txId ? ctx.find(x => x.id === txId) : null;
@@ -2505,7 +2527,7 @@ function openCcSheet(txId) {
     </div>
     <div class="cc-field half">
       <label for="ccData">Data da compra</label>
-      <input id="ccData" type="date" class="form-input" value="${t ? t.data : hoje()}" />
+      <input id="ccData" type="date" class="form-input" value="${t ? t.data : (ck()===hoje().slice(0,7)?hoje():ck()+'-01')}" />
     </div>
     <div class="cc-field half">
       <label for="ccParc">Parcelas</label>
@@ -2542,7 +2564,7 @@ function closeCcSheetDirect() { document.getElementById('ccSheet').style.display
 function saveCcTx() {
   const nome = document.getElementById('ccNome').value.trim();
   const valor = parseFloat(document.getElementById('ccVal').value) || 0;
-  if (!nome || valor <= 0) { document.getElementById('ccHintTxt').textContent = 'Informe descrição e valor.'; return; }
+  if (!nome || !Number.isFinite(valor) || valor <= 0 || Math.abs(valor*100 - Math.round(valor*100))>1e-6) { document.getElementById('ccHintTxt').textContent = 'Informe descrição e valor.'; return; }
   const obj = {
     id: ccEditId || ('t' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)),
     cardId: document.getElementById('ccCard').value,
@@ -2554,7 +2576,7 @@ function saveCcTx() {
     quem: document.getElementById('ccQuem').value
   };
   const i = ccEditId ? ctx.findIndex(x => x.id === ccEditId) : -1;
-  if (i >= 0) ctx[i] = obj; else ctx.push(obj);
+  if (i >= 0) ctx[i] = obj; else ctx.unshift(obj);
   saveCtx(); closeCcSheetDirect(); render();
 }
 
@@ -2600,6 +2622,7 @@ function pickCardCor(c) { newCardCor = c; renderCardSheet(); }
 function askDelCard(id) { pendingCardDel = id; renderCardSheet(); }
 
 function delCard(id) {
+  if(cardById(id)?.banco)return lsFinance();
   cards = cards.filter(c => c.id !== id);
   ctx = ctx.filter(t => t.cardId !== id);
   if (ccFilter === id) ccFilter = 'todos';
@@ -2624,6 +2647,7 @@ function chM(d) {
 }
 
 function goTab(n, el) {
+  lsTitle(n);
   ['dash', 'receitas', 'despesas', 'cartao', 'recorrentes', 'financiamento', 'historico'].forEach(t => {
     const tabEl = document.getElementById('tab-' + t);
     if (tabEl) tabEl.style.display = 'none';
@@ -2639,7 +2663,7 @@ function goTab(n, el) {
 
   // Atualiza barra de navegação inferior estilo iOS
   document.querySelectorAll('.tab-item').forEach(x => x.classList.remove('on'));
-  const botTabItem = document.getElementById('botTab-' + n);
+  const botTabItem = document.getElementById('botTab-' + (['recorrentes','historico','financiamento'].includes(n)?'mais':n));
   if (botTabItem) {
     botTabItem.classList.add('on');
     const bar = document.querySelector('.ios-tab-bar');
@@ -2649,6 +2673,7 @@ function goTab(n, el) {
   const targetTab = document.getElementById('tab-' + n);
   if (targetTab) targetTab.style.display = '';
 
+  window.scrollTo(0,0);
   document.getElementById('ccFab').style.display = n === 'cartao' ? 'flex' : 'none';
 }
 
@@ -2659,7 +2684,7 @@ function addR() {
   if (!n) return;
   gd().receitas.push({ nome: n, valor: v });
   const rec = document.getElementById('rRec');
-  if (rec && rec.checked) { recsR.push({ nome: n, valor: v }); saveRR(); rec.checked = false; }
+  if (rec && rec.checked && !recsR.some(x => x.nome === n && Number(x.valor) === v)) { recsR.push({ id: makeId('recr'), nome: n, valor: v }); saveRR(); rec.checked = false; }
   document.getElementById('rNome').value = ''; document.getElementById('rVal').value = '';
   save(); render();
 }
@@ -2668,7 +2693,8 @@ function addRecR() {
   const n = document.getElementById('recRNome').value.trim();
   const v = parseFloat(document.getElementById('recRVal').value) || 0;
   if (!n) return;
-  recsR.push({ nome: n, valor: v });
+  if (recsR.some(x => x.nome === n && Number(x.valor) === v)) return;
+  recsR.push({ id: makeId('recr'), nome: n, valor: v });
   document.getElementById('recRNome').value = ''; document.getElementById('recRVal').value = '';
   saveRR(); ensure(); render();
 }
@@ -2676,6 +2702,7 @@ function delRecR(i) { recsR.splice(i, 1); saveRR(); render(); }
 
 /* ── MENU DE AÇÕES DO ITEM (TRÊS PONTINHOS) ── */
 function openRowMenu(kind, idx) {
+  if(kind==='cc' && ctx.find(t=>t.id===idx)?.banco)return lsBankCategory(idx);
   let nome = '', sub = '', body = '';
   if (kind === 'receita') { const i = gd().receitas[idx]; nome = i.nome; sub = fmt(i.valor); }
   else if (kind === 'despesa') { const i = gd().despesas[idx]; nome = i.nome; sub = fmt(i.valor) + ' · ' + (CAT_NAMES[i.cat] || 'Outros'); }
@@ -2730,7 +2757,7 @@ function addD() {
   const rec = document.getElementById('dRec').checked;
   if (!n) return;
   gd().despesas.push({ nome: n, valor: v, cat, status: st, obs });
-  if (rec) { recs.push({ nome: n, valor: v, cat }); saveR(); }
+  if (rec && !recs.some(x => x.nome === n && x.cat === cat && Number(x.valor) === v)) { recs.push({ id: makeId('rec'), nome: n, valor: v, cat }); saveR(); }
   ['dNome', 'dVal', 'dObs'].forEach(id => document.getElementById(id).value = '');
   document.getElementById('dRec').checked = false;
   save(); render();
@@ -2741,7 +2768,8 @@ function addRec() {
   const v = parseFloat(document.getElementById('recVal').value) || 0;
   const cat = document.getElementById('recCat').value;
   if (!n) return;
-  recs.push({ nome: n, valor: v, cat });
+  if (recs.some(x => x.nome === n && x.cat === cat && Number(x.valor) === v)) return;
+  recs.push({ id: makeId('rec'), nome: n, valor: v, cat });
   document.getElementById('recNome').value = ''; document.getElementById('recVal').value = '';
   saveR(); ensure(); render();
 }
@@ -2838,10 +2866,11 @@ function closeDelModal() {
   document.getElementById('delConfirmBox').style.display = 'none';
 }
 
+lsStart();
 load();
 
 // Registro do Service Worker PWA
-if ('serviceWorker' in navigator) {
+if ('serviceWorker' in navigator && location.protocol==='https:' && !lsExample) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('./sw.js')
       .then(reg => console.log('PWA Service Worker registrado:', reg.scope))
@@ -2854,39 +2883,31 @@ if ('serviceWorker' in navigator) {
 <div id="syncModal" class="modal-overlay" style="display:none;" onclick="if(event.target===this)closeSyncModal()">
   <div class="modal">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-      <span class="modal-title" style="margin:0;">Sincronização em Nuvem</span>
+      <span class="modal-title" style="margin:0;">Backup e dados locais</span>
       <button class="act-btn" onclick="closeSyncModal()">✕</button>
     </div>
     <div style="padding:10px 0; display:flex; flex-direction:column; gap:12px;">
       <p style="font-size:12px; color:var(--text-secondary); line-height:1.4;">
-        Seus dados são salvos no <strong>Firebase Cloud Firestore</strong>. Para sincronizar aparelhos diferentes, certifique-se de usar a mesma <strong>Chave de Sincronização</strong>.
+        Seus dados ficam salvos neste dispositivo. Use os botões abaixo para criar ou restaurar um backup manual.
       </p>
       
-      <div class="cc-field">
-        <label for="syncKeyInput">Chave de Sincronização (ID da Conta)</label>
-        <input id="syncKeyInput" class="form-input" placeholder="ex: emrys-lastro-user-default" />
-      </div>
-
-      <button class="btn-primary" onclick="saveSyncKeyInput()">Salvar Chave &amp; Conectar</button>
-
-      <div style="display:flex; gap:8px; margin-top:4px;">
-        <button class="btn-secondary" onclick="forcePushLocalToCloud()" style="color:var(--emerald); border-color:var(--emerald-border); flex:1;">📤 Subir Dados Deste Celular</button>
-        <button class="btn-secondary" onclick="forcePullCloudToLocal()" style="color:var(--sapphire); border-color:var(--border-color); flex:1;">📥 Baixar Dados da Nuvem</button>
-      </div>
-
       <div style="margin-top:6px; border-top:1px solid var(--border-color); padding-top:10px; display:flex; flex-direction:column; gap:8px;">
-        <div style="font-size:11px; font-weight:600; color:var(--text-secondary);">📋 Transferência Direta por Código (Garantida)</div>
-        <button class="btn-secondary" onclick="exportDataJSON()" style="width:100%;">📋 1. Copiar Código dos Meus Dados (No Celular)</button>
+      <button class="btn-secondary" onclick="closeSyncModal();lsReview()" style="width:100%;">Conferir dados deste aparelho</button>
+      <button class="btn-secondary" onclick="exportDataJSON()" style="width:100%;">Copiar dados para outro aparelho</button>
+      <button class="btn-secondary" onclick="downloadBackupJSON()" style="width:100%;">💾 Baixar Arquivo de Backup</button>
+      <label class="btn-secondary" style="width:100%; text-align:center; cursor:pointer;">📂 Restaurar Arquivo de Backup
+        <input type="file" accept="application/json,.json" onchange="importBackupFile(event)" style="display:none;" />
+      </label>
         
         <div style="display:flex; flex-direction:column; gap:4px; margin-top:4px;">
-          <label style="font-size:10px; color:var(--text-muted);">2. Cole o código abaixo e clique em Carregar (No Computador):</label>
+          <label style="font-size:12px; color:var(--text-muted);">Para restaurar por texto, cole a cópia abaixo.</label>
           <textarea id="importJsonTextarea" class="form-input" style="height:55px; font-size:10px; font-family:monospace; resize:none;" placeholder="Cole o código aqui (Ctrl+V ou botão direito -> Colar)"></textarea>
-          <button class="btn-primary" onclick="importFromTextarea()" style="margin-top:2px;">📥 Carregar Código &amp; Sincronizar</button>
+          <button class="btn-primary" onclick="importFromTextarea()" style="margin-top:2px;">📥 Carregar Código</button>
         </div>
       </div>
 
       <div style="font-size:11px; color:var(--text-muted); background:rgba(255,255,255,0.03); padding:10px; border-radius:8px; border:1px solid var(--border-color);">
-        💡 <strong>Dica de Transição:</strong> No celular toque em "Copiar Código". No computador, cole no campo acima e clique em "Carregar Código"!
+        O arquivo contém dados financeiros e comprovantes. Salve-o em um local privado.
       </div>
     </div>
   </div>
@@ -2924,14 +2945,7 @@ function forcePullCloudToLocal() {
   }
 }
 function exportDataJSON() {
-  const payload = {
-    data: window.data || {},
-    recs: window.recs || [],
-    recsR: window.recsR || [],
-    finData: window.finData || {},
-    cards: window.cards || [],
-    ctx: window.ctx || []
-  };
+  const payload = getBackupPayload();
   const jsonStr = JSON.stringify(payload);
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(jsonStr)
@@ -2940,6 +2954,23 @@ function exportDataJSON() {
   } else {
     prompt('Copie o código de dados abaixo:', jsonStr);
   }
+}
+function getBackupPayload() {
+  const {payload,errors}=Lastro.readSaved(lastroStore)
+  if(errors.length)throw Error('Confira os dados deste aparelho.')
+  return {version:2,exportedAt:new Date().toISOString(),...payload}
+}
+function downloadBackupJSON() {
+  lsDownload(new File([JSON.stringify(getBackupPayload())],'lastro-backup-'+hoje()+'.json',{type:'application/json'}))
+}
+function importBackupFile(event) {
+  const file = event.target.files && event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => applyImportedJson(reader.result);
+  reader.onerror = () => alert('Não foi possível ler o arquivo de backup.');
+  reader.readAsText(file);
+  event.target.value = '';
 }
 function importFromTextarea() {
   const el = document.getElementById('importJsonTextarea');
@@ -2971,177 +3002,23 @@ function importDataJSON() {
 function applyImportedJson(jsonStr) {
   try {
     const payload = JSON.parse(jsonStr);
-    if (payload.data) window.data = payload.data;
-    if (payload.recs) window.recs = payload.recs;
-    if (payload.recsR) window.recsR = payload.recsR;
-    if (payload.finData) window.finData = payload.finData;
-    if (payload.cards) window.cards = payload.cards;
-    if (payload.ctx) window.ctx = payload.ctx;
-    
-    saveAllLocal();
-    ensure();
-    render();
-    if (window.forceSyncToCloud) window.forceSyncToCloud();
-    alert('✅ Dados importados e salvos na nuvem com sucesso!');
+    if (!Lastro.valid(payload)||!Lastro.summary(payload).found)return alert('Backup vazio ou inválido. Os registros deste aparelho foram mantidos.')
+    const s=Lastro.summary(payload)
+    const details=[lsCount(s.months.length,'mês','meses'),lsCount(s.payments,'parcela paga','parcelas pagas'),lsCount(s.tx,'compra','compras'),lsCount(s.proofs,'comprovante','comprovantes')].join(' · ')
+    if(!confirm(details+'\n\nRestaurar esta cópia? As seções presentes no arquivo vão substituir as deste aparelho. Salve uma cópia dos seus dados antes de continuar.'))return;
+    Lastro.restore(lastroStore,payload)
     closeSyncModal();
+    if(lsExample){load();return}
+    location.reload()
   } catch (e) {
-    alert('❌ Código de dados inválido. Certifique-se de copiar todo o código.');
+    alert(e instanceof SyntaxError?'O arquivo não contém um backup válido.':'Não foi possível restaurar. Confira o arquivo e o espaço disponível.')
   }
 }
 </script>
 
-<!-- Firebase SDK Integration & Cloud Sync -->
-<script type="module">
-  import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
-  import { getFirestore, doc, onSnapshot, setDoc } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-
-  const firebaseConfig = {
-    projectId: "emrys-lastro",
-    appId: "1:307247593503:web:54e4d5ff16f1bb9dbf7d2a",
-    storageBucket: "emrys-lastro.firebasestorage.app",
-    apiKey: "AIzaSyDJ_wlnQVH9FhiabhxEdBJ3uSSkb7f1maE",
-    authDomain: "emrys-lastro.firebaseapp.com",
-    messagingSenderId: "307247593503",
-    measurementId: "G-WW8HC9CZ9K"
-  };
-
-  const app = initializeApp(firebaseConfig);
-  const db = getFirestore(app);
-
-  let syncKey = localStorage.getItem('emrys_sync_key') || 'emrys-lastro-user-default';
-  window.getSyncKey = () => syncKey;
-  window.setSyncKey = (k) => {
-    syncKey = k.trim() || 'emrys-lastro-user-default';
-    localStorage.setItem('emrys_sync_key', syncKey);
-    window.initFirestoreSync();
-  };
-
-  let isRemoteUpdate = false;
-  let docRef = null;
-  let unsubscribe = null;
-
-  const countItems = (obj) => {
-    if (!obj) return 0;
-    let count = 0;
-    if (obj.data) {
-      Object.values(obj.data).forEach(m => {
-        if (m && Array.isArray(m.despesas)) count += m.despesas.length;
-        if (m && Array.isArray(m.receitas)) count += m.receitas.length;
-      });
-    }
-    if (Array.isArray(obj.recs)) count += obj.recs.length;
-    if (Array.isArray(obj.recsR)) count += obj.recsR.length;
-    if (Array.isArray(obj.ctx)) count += obj.ctx.length;
-    return count;
-  };
-
-  window.initFirestoreSync = function() {
-    if (unsubscribe) unsubscribe();
-    docRef = doc(db, 'financeData', syncKey);
-    updateSyncBadge('connecting', 'Conectando...');
-
-    unsubscribe = onSnapshot(docRef, (snapshot) => {
-      const localCount = countItems({ data: window.data, recs: window.recs, recsR: window.recsR, ctx: window.ctx });
-
-      if (snapshot.exists()) {
-        const remote = snapshot.data();
-        const remoteCount = countItems(remote);
-
-        // IF local has more items than remote, force push local data!
-        if (localCount > 0 && localCount > remoteCount) {
-          console.log(`Dispositivo local possui mais itens (${localCount}) do que a nuvem (${remoteCount}). Subindo dados...`);
-          window.forceSyncToCloud();
-          return;
-        }
-
-        if (remoteCount > 0) {
-          isRemoteUpdate = true;
-          if (remote.data) window.data = remote.data;
-          if (remote.recs) window.recs = remote.recs;
-          if (remote.recsR) window.recsR = remote.recsR;
-          if (remote.finData) window.finData = Object.assign(window.finData || {}, remote.finData);
-          if (remote.cards) window.cards = remote.cards;
-          if (remote.ctx) window.ctx = remote.ctx;
-
-          saveAllLocal();
-          ensure();
-          render();
-          isRemoteUpdate = false;
-        }
-        updateSyncBadge('online', 'Nuvem Sincronizada');
-      } else {
-        if (localCount > 0) {
-          console.log('Criando registro na nuvem com dados locais...');
-          window.forceSyncToCloud();
-        }
-      }
-    }, (err) => {
-      console.error('Erro Firestore:', err);
-      updateSyncBadge('offline', 'Modo Offline');
-    });
-  };
-
-  window.syncToCloud = function() {
-    if (isRemoteUpdate || !docRef) return;
-    window.forceSyncToCloud();
-  };
-
-  window.forceSyncToCloud = function(isUserClick) {
-    if (!docRef) docRef = doc(db, 'financeData', syncKey);
-    isRemoteUpdate = false;
-    updateSyncBadge('syncing', 'Salvando na nuvem...');
-    const payload = {
-      data: window.data || {},
-      recs: window.recs || [],
-      recsR: window.recsR || [],
-      finData: window.finData || {},
-      cards: window.cards || [],
-      ctx: window.ctx || [],
-      updatedAt: new Date().toISOString()
-    };
-    setDoc(docRef, payload)
-      .then(() => {
-        updateSyncBadge('online', 'Nuvem Sincronizada');
-        console.log('Force push concluído com sucesso!');
-        if (isUserClick) {
-          alert('✅ Sucesso! As finanças salvas neste celular foram enviadas para a nuvem!');
-        }
-      })
-      .catch((err) => {
-        console.error('Erro ao salvar na nuvem:', err);
-        updateSyncBadge('offline', 'Erro ao salvar');
-        if (isUserClick) {
-          alert('Erro ao enviar para a nuvem: ' + err.message);
-        }
-      });
-  };
-
-  function updateSyncBadge(status, text) {
-    const el = document.getElementById('syncBadge');
-    if (!el) return;
-    if (status === 'online') {
-      el.style.background = 'rgba(16, 185, 129, 0.15)';
-      el.style.color = '#10B981';
-      el.style.border = '1px solid rgba(16, 185, 129, 0.3)';
-      el.innerHTML = '🟢 Nuvem';
-    } else if (status === 'syncing' || status === 'connecting') {
-      el.style.background = 'rgba(59, 130, 246, 0.15)';
-      el.style.color = '#398FFF';
-      el.style.border = '1px solid rgba(59, 130, 246, 0.3)';
-      el.innerHTML = '🔄 Sync...';
-    } else {
-      el.style.background = 'rgba(245, 158, 11, 0.15)';
-      el.style.color = '#F59E0B';
-      el.style.border = '1px solid rgba(245, 158, 11, 0.3)';
-      el.innerHTML = '📱 Offline';
-    }
-  }
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', window.initFirestoreSync);
-  } else {
-    window.initFirestoreSync();
-  }
-</script>
+<script>window.updateSyncBadge = () => { const el = document.getElementById("syncBadge"); if (el) el.textContent = "Local"; }; window.updateSyncBadge();</script>
 </body>
 </html>
+
+
+
