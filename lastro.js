@@ -1,6 +1,11 @@
 
 const lsExample=new URLSearchParams(location.search).has('exemplo')
 const lsLocal=location.origin==='http://127.0.0.1:43818'&&!lsExample
+const lsHosted=!lsExample&&(['https://emrys-lastro.web.app','https://emrys-lastro.firebaseapp.com'].includes(location.origin)||
+ (location.origin==='https://gustavoverli32.github.io'&&location.pathname.startsWith('/Emrys-Lastro/')))
+const lsService='lastro-openfinance-gv32.vercel.app'
+const lsPreference='lastro-of-v1'
+let lsLastAttempt=0,lsOfStatus='',lsOfStarted=false
 const lsMemory=new Map()
 let lsRefreshPending=false
 function lsRefreshRecords(){
@@ -232,7 +237,185 @@ function lsLock(){
  if(lsSession)lsApi('lock').catch(()=>{})
  lsSession='';lsRead=0;lsClose();lsWarn('Conexão bloqueada. Os lançamentos continuam disponíveis localmente.')
 }
+const lsHex=buf=>Array.from(new Uint8Array(buf),n=>n.toString(16).padStart(2,'0')).join('')
+function lsDeviceStore(action,value){
+ return new Promise((resolve,reject)=>{
+  const request=indexedDB.open('lastro-openfinance',1)
+  request.onupgradeneeded=()=>request.result.createObjectStore('keys')
+  request.onerror=()=>reject(request.error)
+  request.onsuccess=()=>{
+   const db=request.result,txn=db.transaction('keys',action==='get'?'readonly':'readwrite')
+   const store=txn.objectStore('keys')
+   const op=action==='add'?store.add(value,'device'):store[action]('device')
+   txn.oncomplete=()=>{db.close();resolve(op.result)}
+   txn.onabort=()=>{db.close();reject(txn.error)}
+  }
+ })
+}
+async function lsDevice(create=false){
+ try{
+  let keys=await lsDeviceStore('get')
+  if(!keys&&create){
+   const pair=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},false,['sign','verify'])
+   try{await lsDeviceStore('add',pair)}catch{}
+   keys=await lsDeviceStore('get')
+  }
+  if(!keys)return null
+  const bytes=await crypto.subtle.exportKey('raw',keys.publicKey)
+  return {key:keys.privateKey,pub:lsHex(bytes),code:lsHex(await crypto.subtle.digest('SHA-256',bytes))}
+ }catch{throw Error('Não foi possível abrir a chave do aparelho. Use o ícone do Lastro fora do modo privado.')}
+}
+async function lsReadBank(device){
+ const at=Date.now(),nonce=lsHex(crypto.getRandomValues(new Uint8Array(16)))
+ const bytes=new TextEncoder().encode(['lastro-read-v1',lsService,location.origin,at,nonce].join('|'))
+ const sig=lsHex(await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},device.key,bytes))
+ let response,result
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),65000)
+ try{
+  response=await fetch('https://'+lsService+'/api/lastro',{
+   method:'POST',mode:'cors',headers:{'Content-Type':'application/json'},credentials:'omit',
+   referrerPolicy:'no-referrer',cache:'no-store',signal:controller.signal,redirect:'error',
+   body:JSON.stringify({pub:device.pub,at,nonce,sig})
+  })
+  result=await response.json()
+ }catch{throw Error('Não consegui acessar o servidor. Verifique a internet e tente novamente.')}
+ finally{clearTimeout(timer)}
+ if(!response.ok)throw Error(result.error||'Falha ao consultar a Pluggy.')
+ const b=result.bank
+ if(!b?.cards?.length||!Array.isArray(b.tx)||!b.read||b.tx.some(t=>!b.cards.some(c=>c.id===t.card)))
+  throw Error('A Pluggy enviou dados incompletos. A consulta anterior foi mantida.')
+ return b
+}
+function lsOfConfig(){
+ try{
+  const cfg=JSON.parse(lastroStore.getItem(lsPreference)||'null')
+  if(/^\d{4}-(0[1-9]|1[0-2])$/.test(cfg?.from))return cfg
+ }catch{}
+ return null
+}
+async function lsOfPanel(){
+ const cfg=lsOfConfig(),current=cards.find(c=>c.banco)
+ lsDialog('Itaú via Open Finance','<p id="ls-of-opening">Conferindo este aparelho…</p>')
+ try{
+  const device=await lsDevice(true)
+  if(!ls('ls-of-opening'))return
+  if(!device)throw Error('Não consegui salvar a chave do aparelho.')
+  const settings='https://vercel.com/gustavoverli32s-projects/lastro-openfinance-gv32/settings/environment-variables'
+  const setup=`<section class="ls-of-setup">
+   <p><b>1. Autorize o Itaú</b><br>Abra o <a href="https://meu.pluggy.ai/" target="_blank" rel="noreferrer">Meu Pluggy ↗</a> e autorize os cartões pelo app do banco.</p>
+   <p><b>2. Vincule o MeuPluggy</b><br>No <a href="https://dashboard.pluggy.ai/" target="_blank" rel="noreferrer">Dashboard da Pluggy ↗</a>, abra sua aplicação → Demo → Conectar Conta. Escolha MeuPluggy e localize o item do Itaú.</p>
+   <p><b>3. Autorize este aparelho</b><br>Em <a href="${settings}" target="_blank" rel="noreferrer">Variáveis da Vercel ↗</a>, salve as duas chaves da aplicação e o identificador do item (PLUGGY_ITEM_ID) em produção. Use o código abaixo em LASTRO_DEVICE. Depois faça um novo deploy.</p>
+   <code id="ls-device-code">${device.code}</code>
+   <button class="ls-link" id="ls-of-copy">Copiar código do aparelho</button>
+   <p>O código é público. A chave privada fica neste aparelho. Nunca cole senhas ou chaves da Pluggy no Lastro.</p></section>`
+  const status=cfg?(cfg.enabled?'Sincronização automática ativa':'Sincronização pausada'):'Conexão pessoal · Somente leitura'
+  const last=current?.leitura?'Última leitura em '+new Date(current.leitura).toLocaleString('pt-BR')+'. ':''
+  lsDialog('Itaú via Open Finance',`<div class="ls-of"><p><strong>${status}</strong><br>${last}O Meu Pluggy atualiza o banco a cada 24 horas. O Lastro consulta ao abrir e a cada hora com o app em uso.</p>
+   ${cfg?'<details><summary>Configuração do aparelho</summary>'+setup+'</details>':setup}
+   ${cfg?'<p>Compras desde '+cfg.from.slice(5)+'/'+cfg.from.slice(0,4)+'.</p>':'<label>Importar compras a partir de<input type="month" id="ls-of-from" value="'+hoje().slice(0,7)+'"></label>'}
+   <p>Cartões e compras ficam salvos neste aparelho e nos backups. Os lançamentos manuais são preservados.</p>
+   <button class="ls-action" id="ls-of-read" ${lsBusy?'disabled':''}>${cfg?.enabled?'Consultar agora':cfg?'Retomar sincronização':'Conectar e sincronizar'}</button>
+   <p id="ls-of-message" role="status"></p>
+   ${cfg?'<div class="ls-between">'+(cfg.enabled?'<button class="ls-link" id="ls-of-pause">Pausar</button>':'')+'<button class="ls-link" id="ls-of-forget">Desvincular aparelho</button></div>':''}</div>`)
+  ls('ls-of-message').textContent=lsBusy?'Consultando a Pluggy…':lsOfStatus
+  ls('ls-of-copy').onclick=async e=>{
+   const button=e.currentTarget
+   try{await navigator.clipboard.writeText(device.code);button.textContent='Código copiado'}
+   catch{button.textContent='Selecione o código acima para copiar'}
+  }
+  ls('ls-of-read').onclick=()=>lsOfSync(false,cfg?.from||ls('ls-of-from')?.value)
+  if(ls('ls-of-pause'))ls('ls-of-pause').onclick=()=>{
+   if(lsBusy)return
+   lastroStore.setItem(lsPreference,JSON.stringify({...cfg,enabled:false}))
+   lsOfStatus='As compras já importadas continuam disponíveis.';lsOfPanel()
+  }
+  if(cfg)ls('ls-of-forget').onclick=async()=>{
+   if(lsBusy||!confirm('Parar a sincronização e remover a chave deste aparelho? As compras já importadas serão mantidas. Para revogar o consentimento, use também o app do Itaú.'))return
+   lastroStore.removeItem(lsPreference)
+   try{await lsDeviceStore('delete');lsOfStatus='';lsClose();lsWarn('Aparelho desvinculado. Histórico mantido.')}
+   catch{lsOfStatus='Sincronização interrompida. Remova o código do aparelho na Vercel.';lsOfPanel()}
+  }
+ }catch(e){if(ls('ls-of-opening'))ls('ls-of-opening').textContent=e.message}
+}
+function lsImportBank(bank,from){
+ const {payload,errors}=Lastro.readSaved(lastroStore)
+ if(errors.length)throw Error('Confira o histórico local antes de sincronizar.')
+ if(JSON.stringify(payload.ctx)!==JSON.stringify(ctx)||payload.cards.length&&JSON.stringify(payload.cards)!==JSON.stringify(cards))
+  throw Error('Os dados do cartão mudaram em outra janela. Reabra o Lastro antes de consultar.')
+ const before=Lastro.monthlyCards(ctx,parcelasDe)
+ // An old invoice with no purchase detail, or an independently entered invoice,
+ // must not become a second charge when downloading the bank's transactions.
+ const protectedMonths=new Set()
+ const tx=bank.tx.filter(t=>{
+  const month=t.date.slice(0,7)
+  if(month<from)return false
+  const rows=data[month]?.despesas||[]
+  if(rows.some(x=>Number(x.valor)!==0&&(x.cc?!before.has(month):x.cat==='cartao'))){
+   protectedMonths.add(month)
+   return false
+  }
+  return true
+ })
+ const next=Lastro.merge(cards,ctx,{...bank,tx},true)
+ const retained=ctx.filter(t=>t.banco&&(t.data.slice(0,7)<from||protectedMonths.has(t.data.slice(0,7))))
+ for(const t of retained)if(!next.ctx.some(item=>item.id===t.id))next.ctx.push(t)
+ const after=Lastro.monthlyCards(next.ctx,parcelasDe)
+ const history=Lastro.withInvoices(payload.data,before,after)
+ const view=Lastro.withInvoices(data,before,after)
+ // Commit all three sections together. Never save other months generated just by viewing them.
+ Lastro.restore(lastroStore,{data:history,cards:next.cards,ctx:next.ctx})
+ const first=!cards.some(c=>c.banco)
+ data=view;cards=next.cards;ctx=next.ctx
+ if(first||!cards.some(c=>c.id===lsSelected))lsSelected=cards[0].id
+ if(ccFilter!=='todos'&&!cards.some(c=>c.id===ccFilter))ccFilter='todos'
+ render()
+ return lsCount(bank.cards.length,'cartão','cartões')+' · '+lsCount(tx.filter(t=>t.kind!=='payment'&&t.amount).length,'lançamento consultado','lançamentos consultados')+
+  (next.matches?' · '+lsCount(next.matches,'já registrado manualmente','já registrados manualmente'):'')+
+  (bank.skipped?' · '+bank.skipped+' sem valor em reais ou dados completos.':'')+
+  (protectedMonths.size?' Meses com fatura manual ou sem detalhes foram mantidos sem importar compras ('+
+    [...protectedMonths].sort().map(k=>k.slice(5)+'/'+k.slice(0,4)).join(', ')+').':'')
+}
+async function lsOfSync(automatic,from){
+ if(!lsHosted||lsBusy)return
+ if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(from)){
+  if(ls('ls-of-message'))ls('ls-of-message').textContent='Selecione o mês inicial.'
+  return
+ }
+ lsBusy=true;lsLastAttempt=Date.now()
+ if(ls('ls-of-read'))ls('ls-of-read').disabled=true
+ if(ls('ls-of-message'))ls('ls-of-message').textContent='Consultando a Pluggy…'
+ let ok=false
+ try{
+  const device=await lsDevice()
+  if(!device)throw Error('Autorize este aparelho novamente em Open Finance.')
+  const bank=await lsReadBank(device)
+  if(automatic&&!lsOfConfig()?.enabled)return
+  lsOfStatus=lsImportBank(bank,from)
+  lastroStore.setItem(lsPreference,JSON.stringify({from,enabled:true,last:Date.now()}))
+  ok=true
+ }catch(e){lsOfStatus=e.message||'A consulta falhou. Tente novamente.'}
+ finally{lsBusy=false}
+ if(ls('ls-of-message')){
+  if(ok)lsOfPanel()
+  else{ls('ls-of-read').disabled=false;ls('ls-of-message').textContent=lsOfStatus}
+ }else if(!ok||!automatic||lsOfStatus.includes('sem importar'))lsWarn(lsOfStatus)
+}
+function lsOfStart(){
+ if(!lsHosted||lsOfStarted)return
+ lsOfStarted=true
+ const refresh=()=>{
+  const cfg=lsOfConfig()
+  if(!cfg?.enabled||document.hidden||!navigator.onLine||Date.now()-Math.max(cfg.last||0,lsLastAttempt)<3600000)return
+  if(document.querySelector('dialog[open],.modal-overlay[style*="flex"]'))return
+  lsOfSync(true,cfg.from)
+ }
+ if(lsOfConfig()?.enabled)refresh()
+ document.addEventListener('visibilitychange',refresh)
+ window.addEventListener('online',refresh)
+ setInterval(refresh,60000)
+}
 async function lsFinance(message='',pendingItem=''){
+ if(lsHosted)return lsOfPanel()
  const dashboard='<a href="https://dashboard.pluggy.ai/" target="_blank" rel="noreferrer">Dashboard da Pluggy ↗</a>'
  const guide='<p>1. No <a href="https://meu.pluggy.ai/" target="_blank" rel="noreferrer">Meu Pluggy ↗</a>, selecione Itaú via Open Finance e autorize os cartões no aplicativo do banco.</p><p>2. Entre no '+dashboard+' com a mesma conta e abra <b>Aplicações</b>. Selecione ou crie sua aplicação.</p>'
  const note='<p>O Meu Pluggy atualiza os dados diariamente. O Lastro consulta ao desbloquear e a cada hora de uso. Os lançamentos ficam no navegador e nos backups do Lastro.</p>'

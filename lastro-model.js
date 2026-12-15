@@ -101,7 +101,7 @@
    throw Error('Não foi possível gravar o backup. Verifique o espaço livre.')
   }
  }
- function merge(cards,tx,bank){
+ function merge(cards,tx,bank,preserveHistory=false){
   let manual=tx.filter(t=>!t.banco), seen=new Set(),matches=0,ignored=0
   const previous=new Map(tx.filter(t=>t.banco).map(t=>[t.id,t]))
   const remote=bank.cards.map(c=>({id:'of-'+c.id,nome:c.name||'Itaú',cor:'#FF862E',banco:true,final:c.last,limite:c.limit==null?null:c.limit/100,disponivel:c.available==null?null:c.available/100,vencimento:c.due,faturas:c.bills.map(b=>({data:b.due,valor:b.amount/100})),leitura:bank.read}))
@@ -114,7 +114,35 @@
    if(twin){seen.add(twin.id);matches++;continue}
    entries.push({id,cardId:'of-'+r.card,nome:r.name,valor:amount/100,data:r.date,cat:old?.cat||labels[r.cat]||'outros',local:r.pending?'Pendente no banco':'',parcelas:1,parcelaBanco:r.installment,quem:'Eu',banco:true})
   }
+  // A janela de consulta do banco pode mudar. Mantenha compras antigas confirmadas.
+  if(preserveHistory){
+   const seenIds=new Set(bank.tx.map(r=>'of-'+r.id))
+   for(const t of previous.values())if(!seenIds.has(t.id)&&t.local!=='Pendente no banco')entries.push(t)
+   for(const c of cards)if(c.banco&&!remote.some(r=>r.id===c.id)&&entries.some(t=>t.cardId===c.id))remote.push(c)
+  }
   return {cards:[...remote,...cards.filter(c=>!c.banco)],ctx:[...manual,...entries],matches,ignored}
+ }
+ function monthlyCards(tx,installments){
+  const totals=new Map()
+  for(const t of tx)for(const p of installments(t))totals.set(p.key,(totals.get(p.key)||0)+cents(p.valor))
+  return totals
+ }
+ function withInvoices(months,before,after){
+  const result={...months}
+  for(const key of new Set([...before.keys(),...after.keys()])){
+   const old=before.get(key)||0, amount=after.get(key)||0
+   if(amount===old)continue
+   const month=result[key]||{receitas:[],despesas:[]}
+   const list=month.despesas.slice(),idx=list.findIndex(e=>e.cc)
+   const row=list[idx]
+   if(row&&!before.has(key)&&cents(row.valor)!==amount)
+    throw Error('Já há uma fatura sem compras detalhadas em '+key.slice(5)+'/'+key.slice(0,4)+'. Confira o histórico antes de importar.')
+   if(amount===0){if(idx>=0)list.splice(idx,1)}
+   else if(!row)list.push({nome:'Fatura do cartão',valor:amount/100,cat:'cartao',status:'pendente',obs:'',cc:true})
+   else if(cents(row.valor)!==amount)list[idx]={...row,valor:amount/100,status:'pendente'}
+   result[key]={...month,despesas:list}
+  }
+  return result
  }
  function groups(expenses,rows){
   const vals=new Map()
@@ -123,7 +151,7 @@
   rows.forEach(r=>add(r.t.cat||'outros',r.p.valor))
   return [...vals].sort((a,b)=>b[1]-a[1]).map(([cat,n])=>({cat,val:n/100}))
  }
- const api={valid,merge,groups,cents,monthTotals,fillMonth,storageKeys,readSaved,summary,restore}
+ const api={valid,merge,groups,cents,monthTotals,fillMonth,monthlyCards,withInvoices,storageKeys,readSaved,summary,restore}
  if(typeof module!=='undefined')module.exports=api
  g.Lastro=api
 })(globalThis)

@@ -184,4 +184,11 @@ body .item-sub{color:#a6b8b4}
 #ls-dialog .ls-expense-line small{color:var(--text-secondary)}
 .ls-expense-line em,.ls-audit h3~button b{color:var(--emerald);font-style:normal}
 .ls-expense-line em{font-size:20px}
+.ls-of strong,.ls-of-setup p b{color:var(--text-primary)}
+.ls-of-setup code{display:block;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all;line-height:1.55;background:#091310;border:1px solid var(--border-color);border-radius:12px;padding:12px;font-size:13px}
+.ls-of button{min-height:44px}
+#ls-of-read{width:100%}
+#ls-of-message{color:var(--text-primary);overflow-wrap:anywhere}
+.ls-of label{margin-top:12px}
+#ls-of-from{width:100%;max-width:100%;box-sizing:border-box}
 

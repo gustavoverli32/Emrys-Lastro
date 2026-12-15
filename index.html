@@ -1024,7 +1024,7 @@
   .menu-item.danger { color: var(--rose); border-color: var(--rose-border); background: var(--rose-glow); }
   .menu-sub { font-size: 10.5px; color: var(--text-muted); margin: -6px 0 10px; }
 </style>
-<link href="lastro.css?v=9" rel="stylesheet" />
+<link href="lastro.css?v=10" rel="stylesheet" />
 </head>
 <body>
 <div class="app">
@@ -1566,7 +1566,7 @@
 </div>
 
 
-<dialog id="ls-dialog"></dialog><script src="finance-utils.js"></script><script src="lastro-model.js?v=9"></script><script src="lastro.js?v=9"></script>
+<dialog id="ls-dialog"></dialog><script src="finance-utils.js"></script><script src="lastro-model.js?v=10"></script><script src="lastro.js?v=10"></script>
 <script>
 /* ── ESTADO & CONSTANTES DA APLICAÇÃO ── */
 const MN=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
@@ -1623,6 +1623,7 @@ function load() {
   if (!cards.length) cards = [{ id: 'c1', nome: 'Cartão principal', cor: CARD_CORES[0] }];
   ensure();
   render();
+  lsOfStart();
 }
 
 const triggerCloudSync = () => { if (typeof window.syncToCloud === 'function') window.syncToCloud(); };
