@@ -106,6 +106,41 @@
   const due=r.billDue?.slice(0,7)
   return monthPattern.test(due)?due:monthPattern.test(r.billMonth)?r.billMonth:r.date.slice(0,7)
  }
+ // O Itaú pode enviar parcelas pendentes sem a previsão que aparece no painel.
+ // Para vencimento no primeiro dia, o próximo ciclo inclui as compras pendentes
+ // desde o fechamento anterior. As parcelas agendadas vencem no mês seguinte.
+ function withBillingPeriods(bank){
+  const day=/^\d{4}-(0[1-9]|1[0-2])-\d\d$/
+  const asOf=String(bank.updated||bank.read||'').slice(0,10)
+  if(!day.test(asOf))return bank
+  const shift=(ym,n)=>{
+   const [y,m]=ym.split('-').map(Number)
+   return new Date(Date.UTC(y,m-1+n,1)).toISOString().slice(0,7)
+  }
+  const anchors=new Map()
+  for(const card of bank.cards){
+   const bills=(card.bills||[]).map(b=>b.due).filter(d=>day.test(d)).sort()
+   const last=bills.at(-1)
+   const due=day.test(card.due)?card.due:last
+   if(!due||!due.endsWith('-01'))continue
+   const base=due.slice(0,7)
+   const open=due>asOf&&due!==last?base:shift(base,1)
+   if(open+'-01'<asOf||open>shift(asOf.slice(0,7),1)||last&&last.slice(0,7)>=open)continue
+   const cutoff=bank.tx.reduce((d,t)=>t.card===card.id&&!t.pending&&t.billDue&&
+    t.billDue.slice(0,7)===shift(open,-1)&&t.date>d?t.date:d,'')
+   anchors.set(card.id,{open,cutoff,earliest:shift(open,-2)+'-01'})
+  }
+  const tx=bank.tx.map(t=>{
+   if(t.billDue||t.billMonth||!t.pending||t.kind==='payment'||!day.test(t.date))return t
+   const anchor=anchors.get(t.card)
+   if(!anchor||t.date<=anchor.cutoff||t.date<anchor.earliest)return t
+   const scheduled=t.date>asOf&&parseInt(t.installment,10)>1
+   if(t.date>asOf&&!scheduled)return t
+   const period=scheduled?shift(t.date.slice(0,7),1):anchor.open
+   return {...t,billMonth:period,estimated:true}
+  })
+  return {...bank,tx}
+ }
  function merge(cards,tx,bank,preserveHistory=false){
   let manual=tx.filter(t=>!t.banco), seen=new Set(),matches=0,ignored=0
   const previous=new Map(tx.filter(t=>t.banco).map(t=>[t.id,t]))
@@ -122,11 +157,14 @@
    if(r.kind==='payment'||r.amount===0){ignored++;continue}
    const id='of-'+r.id,old=previous.get(id)
    const amount=(r.kind==='refund'?-1:1)*r.amount
-   const cycle=r.billDue||r.billMonth?{mesFatura:billKey(r),...(r.billDue?{vencimentoFatura:r.billDue}:{})}:{}
+   const cycle=r.billDue||r.billMonth?{mesFatura:billKey(r),...(r.billDue?{vencimentoFatura:r.billDue}:{}),...(r.estimated?{estimada:true}:{})}:{}
    const twin=manual.find(t=>!seen.has(t.id)&&t.data===r.date&&same(r.name)===same(t.nome)&&cents(t.valor)===amount&&Number(t.parcelas||1)===1)
    if(twin){
     seen.add(twin.id);matches++
-    if(cycle.mesFatura)manual[manual.indexOf(twin)]={...twin,...cycle,cartaoConciliado:'of-'+r.card}
+    if(cycle.mesFatura){
+     const {estimada,vencimentoFatura,...saved}=twin
+     manual[manual.indexOf(twin)]={...saved,...cycle,cartaoConciliado:'of-'+r.card}
+    }
     continue
    }
    entries.push({id,cardId:'of-'+r.card,nome:r.name,valor:amount/100,data:r.date,...cycle,cat:old?.cat||labels[r.cat]||'outros',local:r.pending?'Pendente no banco':'',parcelas:1,parcelaBanco:r.installment,quem:'Eu',banco:true})
@@ -216,7 +254,7 @@
   rows.forEach(r=>add(r.t.cat||'outros',r.p.valor))
   return [...vals].sort((a,b)=>b[1]-a[1]).map(([cat,n])=>({cat,val:n/100}))
  }
- const api={valid,merge,billKey,groups,cents,monthTotals,fillMonth,spending,syncTimes,monthlyCards,withInvoices,storageKeys,readSaved,summary,restore}
+ const api={valid,merge,billKey,withBillingPeriods,groups,cents,monthTotals,fillMonth,spending,syncTimes,monthlyCards,withInvoices,storageKeys,readSaved,summary,restore}
  if(typeof module!=='undefined')module.exports=api
  g.Lastro=api
 })(globalThis)

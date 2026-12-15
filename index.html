@@ -1024,7 +1024,7 @@
   .menu-item.danger { color: var(--rose); border-color: var(--rose-border); background: var(--rose-glow); }
   .menu-sub { font-size: 10.5px; color: var(--text-muted); margin: -6px 0 10px; }
 </style>
-<link href="lastro.css?v=11" rel="stylesheet" />
+<link href="lastro.css?v=12" rel="stylesheet" />
 </head>
 <body>
 <div class="app">
@@ -1235,7 +1235,9 @@
   <!-- TAB: CARTÃO DE CRÉDITO -->
   <div id="tab-cartao" style="display:none">
     <div class="cc-strip" id="ccCardStrip"></div>
-    <div id="ls-cc-detail" class="ls-box"></div><div class="glass-card hero" id="ccHero"></div>
+    <div id="ls-cc-detail" class="ls-box"></div>
+    <div id="ls-bill-sync" hidden><small role="status"></small><button type="button" class="ls-link">Atualizar fatura</button></div>
+    <div class="glass-card hero" id="ccHero"></div>
     <div id="ccCatBox"></div>
     <div id="ccTopBox"></div>
     <div class="sec">
@@ -1584,7 +1586,7 @@
 </div>
 
 
-<dialog id="ls-dialog"></dialog><script src="finance-utils.js"></script><script src="lastro-model.js?v=11"></script><script src="lastro.js?v=11"></script>
+<dialog id="ls-dialog"></dialog><script src="finance-utils.js"></script><script src="lastro-model.js?v=12"></script><script src="lastro.js?v=12"></script>
 <script>
 /* ── ESTADO & CONSTANTES DA APLICAÇÃO ── */
 const MN=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
@@ -2372,6 +2374,8 @@ function renderCartao() {
   const avista = detailed - parcelado;
   const preview = rows.some(r=>r.t.mesFatura&&!r.t.vencimentoFatura&&!cardById(r.t.cartaoConciliado||r.t.cardId)?.faturas?.some(b=>b.incluida&&b.data.startsWith(k)));
   const hasBill = cards.some(c=>(ccFilter==='todos'||ccFilter===c.id)&&c.faturas?.some(b=>b.incluida&&b.data.startsWith(k)));
+  const estimated = preview && rows.some(r=>r.t.estimada);
+  const unassigned = rows.some(r=>r.t.banco&&!r.t.mesFatura);
   const alvo = ccFilter === 'todos'
     ? (cards.length === 1 ? '1 cartão' : cards.length + ' cartões')
     : (cardById(ccFilter) || {}).nome;
@@ -2400,7 +2404,8 @@ function renderCartao() {
       <div class="metric-pill"><span class="mp-lbl">Parcelado</span><span class="mp-val a">${fmtS(parcelado)}</span></div>
       <div class="metric-pill"><span class="mp-lbl">Compras</span><span class="mp-val">${rows.length}</span></div>
     </div>${linhas}
-    ${preview?'<p class="ls-bill-note">Prévia pelo mês de vencimento previsto pela Pluggy. Pode mudar até o fechamento.</p>':''}
+    ${estimated?'<p class="ls-bill-note">O Lastro estimou o mês pelo ciclo do cartão para os lançamentos sem previsão. O valor pode mudar até o fechamento.</p>':preview?'<p class="ls-bill-note">Prévia pelo mês de vencimento previsto pela Pluggy. Pode mudar até o fechamento.</p>':''}
+    ${unassigned&&!hasBill?'<p class="ls-bill-note">Há compras sem mês de fatura. Elas aparecem pela data de lançamento. Use Atualizar fatura para consultar o banco.</p>':''}
     ${Lastro.cents(detailed)!==Lastro.cents(total)?'<p class="ls-bill-note">O total inclui a fatura do banco. Os lançamentos detalhados abaixo somam '+fmt(detailed)+'.</p>':''}`;
 
   // GASTO POR CATEGORIA
@@ -2458,7 +2463,7 @@ function renderCartao() {
         const c = cardById(r.t.cartaoConciliado||r.t.cardId);
         const dt = String(r.t.data).split('-');
         const sub = [
-          r.t.banco ? "Open Finance" : "",r.t.parcelaBanco ? esc(r.t.parcelaBanco) : "",
+          r.t.banco ? "Open Finance" : "",r.t.parcelaBanco ? esc(r.t.parcelaBanco) : "",r.t.estimada ? "Ciclo estimado" : "",
           `${dt[2]}/${dt[1]}`,
           r.t.local ? esc(r.t.local) : '',
           r.t.quem && r.t.quem !== 'Eu' ? esc(r.t.quem) : '',

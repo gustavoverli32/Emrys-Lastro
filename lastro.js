@@ -6,6 +6,8 @@ const lsHosted=!lsExample&&(['https://emrys-lastro.web.app','https://emrys-lastr
 const lsService='lastro-openfinance-gv32.vercel.app'
 const lsPreference='lastro-of-v1'
 let lsLastAttempt=0,lsOfStatus='',lsOfStarted=false
+const lsBillingSchema=2
+let lsBillingError=''
 const lsMemory=new Map()
 let lsRefreshPending=false
 function lsRefreshRecords(){
@@ -167,7 +169,7 @@ function lsCard(i){
  const shown=reported?bills.reduce((n,b)=>n+Lastro.cents(b.valor),0)/100:total
  const dueDate=reported?bills[0].data:c.vencimento?.slice(0,7)===ck()?c.vencimento:''
  const date=c.dia?'dia '+Math.min(c.dia,new Date(cy,cm+1,0).getDate()):dueDate.split('-').reverse().join('/')
- const label=reported?'Fatura do banco':preview?'Prévia de '+MN[cm].toLowerCase():c.banco&&!rows.length?'Fatura indisponível':'Compras em '+MN[cm].slice(0,3).toLowerCase()
+ const label=reported?'Fatura do banco':preview?'Prévia de '+MN[cm].toLowerCase():c.banco?rows.length?'Compras por data':'Fatura indisponível':'Compras em '+MN[cm].slice(0,3).toLowerCase()
  const name=esc(c.nome),itau=/ita[uú]/i.test(name)
  let due=0
  if(!c.banco)for(const t of ctx.filter(x=>x.cardId===c.id))for(const p of parcelasDe(t))if(p.key>=ck()&&!data[p.key]?.despesas?.some(x=>x.cc&&x.status==='pago'))due+=Lastro.cents(p.valor)
@@ -189,7 +191,7 @@ function lsEdit(i){
   const detailed=rows.reduce((n,r)=>n+Lastro.cents(r.p.valor),0)/100
   const expected=rows.some(r=>r.t.mesFatura)
   const title=MN[cm]+' de '+cy
-  const summary=reported.length?'Total informado pelo banco para o vencimento selecionado.':expected?'Prévia calculada com o mês de vencimento previsto pela Pluggy. Pode mudar até o fechamento.':'O banco ainda não enviou a fatura deste mês. Os lançamentos sem previsão são agrupados pela data da compra.'
+ const summary=reported.length?'Total informado pelo banco para o vencimento selecionado.':rows.some(r=>r.t.estimada)?'A prévia inclui lançamentos sem mês informado. O Lastro estimou o vencimento pelo ciclo do cartão. Confira no banco até o fechamento.':expected?'Prévia calculada com o mês de vencimento previsto pela Pluggy. Pode mudar até o fechamento.':'O banco ainda não enviou a fatura deste mês. Os lançamentos sem previsão são agrupados pela data da compra.'
   const line=(name,amount)=>'<div class="ls-row"><span>'+esc(name)+'</span><b>'+fmt(amount)+'</b></div>'
   return lsDialog(title,'<p>'+summary+'</p>'+
    (reported.length?line('Fatura do banco',reported.reduce((s,b)=>s+Lastro.cents(b.valor),0)/100):'')+
@@ -231,6 +233,7 @@ function lsSyncTime(ms){
  return date+' às '+d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',hour12:false})
 }
 function lsSpendSync(){
+ lsBillingStatus()
  const footer=ls('ls-spend-sync')
  const {read,updated}=Lastro.syncTimes(cards)
  const cfg=lsHosted?lsOfConfig():null
@@ -256,6 +259,18 @@ function lsSpendSync(){
   button.onclick=()=>lsFinance()
  }
  footer.append(button)
+}
+function lsBillingStatus(){
+ const el=ls('ls-bill-sync'),cfg=lsHosted?lsOfConfig():null
+ if(!el)return
+ el.hidden=!cfg||!cards.some(c=>c.banco)
+ if(el.hidden)return
+ const {read}=Lastro.syncTimes(cards)
+ const note=el.querySelector('small'),button=el.querySelector('button')
+ note.textContent=lsBusy?'Atualizando faturas…':lsBillingError||(!navigator.onLine?'Sem internet':!cfg.enabled?'Sincronização pausada':read?'Última leitura em '+lsSyncTime(read):'Aguardando leitura')
+ button.disabled=lsBusy||!navigator.onLine
+ button.textContent=cfg.enabled?'Atualizar fatura':'Open Finance'
+ button.onclick=()=>cfg.enabled?lsOfSync(false,cfg.from):lsFinance()
 }
 function lsRenderSpending(){
  const today=hoje(),month=ck()
@@ -337,7 +352,7 @@ function lsBreakdown(i){
 
 function lsBankCategory(id){
  const row=ctx.find(t=>t.id===id)
- const cycle=row.vencimentoFatura?'Vencimento em '+row.vencimentoFatura.split('-').reverse().join('/'):row.mesFatura?'Fatura prevista para '+row.mesFatura.split('-').reverse().join('/'):'Sem vencimento informado'
+ const cycle=row.vencimentoFatura?'Vencimento em '+row.vencimentoFatura.split('-').reverse().join('/'):row.mesFatura?(row.estimada?'Fatura estimada pelo Lastro para ':'Fatura prevista para ')+row.mesFatura.split('-').reverse().join('/'):'Sem vencimento informado'
  lsDialog('Compra sincronizada','<p>'+esc(row.nome)+' · '+fmt(row.valor)+'</p><p>Lançamento em '+esc(row.data.split('-').reverse().join('/'))+'<br>'+esc(cycle)+'</p><label>Categoria<select id="ls-bankcat">'+CATS.map(k=>'<option value="'+k+'" '+(row.cat===k?'selected':'')+'>'+CAT_NAMES[k]+'</option>').join('')+'</select></label><p>Data e valor vêm da Pluggy. A categoria escolhida fica neste dispositivo.</p><button id="ls-category" class="ls-action">Salvar categoria</button>')
  ls('ls-category').onclick=()=>{row.cat=ls('ls-bankcat').value;saveCtx();lsClose();render()}
 }
@@ -457,6 +472,7 @@ async function lsOfPanel(){
  }catch(e){if(ls('ls-of-opening'))ls('ls-of-opening').textContent=e.message}
 }
 function lsImportBank(bank,from){
+ bank=Lastro.withBillingPeriods(bank)
  const {payload,errors}=Lastro.readSaved(lastroStore)
  if(errors.length)throw Error('Confira o histórico local antes de sincronizar.')
  if(JSON.stringify(payload.ctx)!==JSON.stringify(ctx)||payload.cards.length&&JSON.stringify(payload.cards)!==JSON.stringify(cards))
@@ -502,7 +518,7 @@ async function lsOfSync(automatic,from){
   if(ls('ls-of-message'))ls('ls-of-message').textContent='Selecione o mês inicial.'
   return
  }
- lsBusy=true;lsLastAttempt=Date.now();lsSpendSync()
+ lsBusy=true;lsBillingError='';lsLastAttempt=Date.now();lsSpendSync()
  if(ls('ls-of-read'))ls('ls-of-read').disabled=true
  if(ls('ls-of-message'))ls('ls-of-message').textContent='Consultando a Pluggy…'
  let ok=false
@@ -512,9 +528,9 @@ async function lsOfSync(automatic,from){
   const bank=await lsReadBank(device)
   if(automatic&&!lsOfConfig()?.enabled)return
   lsOfStatus=lsImportBank(bank,from)
-  lastroStore.setItem(lsPreference,JSON.stringify({from,enabled:true,last:Date.now()}))
+  lastroStore.setItem(lsPreference,JSON.stringify({from,enabled:true,last:Date.now(),billing:lsBillingSchema}))
   ok=true
- }catch(e){lsOfStatus=e.message||'A consulta falhou. Tente novamente.'}
+ }catch(e){lsOfStatus=e.message||'A consulta falhou. Tente novamente.';lsBillingError=lsOfStatus}
  finally{lsBusy=false;lsSpendSync()}
  if(ls('ls-of-message')){
   if(ok)lsOfPanel()
@@ -526,12 +542,16 @@ function lsOfStart(){
  lsOfStarted=true
  const refresh=()=>{
   const cfg=lsOfConfig()
-  if(!cfg?.enabled||document.hidden||!navigator.onLine||Date.now()-Math.max(cfg.last||0,lsLastAttempt)<3600000)return
+  if(!cfg?.enabled||document.hidden||!navigator.onLine||lsBusy)return
+  // Relê uma vez após a atualização, mesmo se a consulta antiga for recente.
+  const upgrade=cfg.billing!==lsBillingSchema
+  if(Date.now()-Math.max(upgrade?0:cfg.last||0,lsLastAttempt)<(upgrade?300000:3600000))return
   if(document.querySelector('dialog[open],.modal-overlay[style*="flex"]'))return
   lsOfSync(true,cfg.from)
  }
  if(lsOfConfig()?.enabled)refresh()
  document.addEventListener('visibilitychange',refresh)
+ window.addEventListener('pageshow',refresh)
  window.addEventListener('online',refresh)
  setInterval(refresh,60000)
 }

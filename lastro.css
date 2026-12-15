@@ -211,6 +211,10 @@ body .item-sub{color:#a6b8b4}
 .ls-refresh:disabled{opacity:.55;cursor:default}
 .ls-bill-note{font-size:13px;line-height:1.5;color:#c2dbd5;margin:12px 0 0}
 .ls-bill-link{min-height:44px;margin:6px 0}
+#ls-bill-sync:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:14px;margin:-5px 4px 10px}
+#ls-bill-sync small{color:var(--text-secondary);font-size:12px;line-height:1.4;overflow-wrap:anywhere}
+#ls-bill-sync button{min-height:44px;flex:none;cursor:pointer}
+#ls-bill-sync button:disabled{opacity:.55;cursor:default}
 @media(max-width:390px){
  .ls-spend-periods button{font-size:12px}
  .ls-spend-row{gap:7px}
