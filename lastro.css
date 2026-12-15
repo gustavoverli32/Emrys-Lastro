@@ -171,4 +171,17 @@ body .item-sub{color:#a6b8b4}
 #ls-no-finance .ls-link{margin-top:12px}
 #ls-dialog .ls-row span{font-weight:500}
 #ls-dialog .ls-row b{font-variant-numeric:tabular-nums}
+.ls-check-sum[hidden]{display:none}
+.ls-check-sum:not([hidden]){margin:-12px 0 5px}
+.ls-audit{font-variant-numeric:tabular-nums}
+.ls-audit>.ls-between{flex-wrap:wrap;gap:4px 10px;margin:8px 0;color:var(--text-secondary);font-size:14px}
+.ls-audit>.ls-audit-total{color:var(--text-primary);font-size:17px}
+.ls-audit-total b{font-size:19px;color:var(--rose)}
+.ls-audit-items,.ls-audit h3{margin-top:15px;border-top:1px solid var(--border-color)}
+.ls-audit h3{font-size:15px;padding-top:16px}
+#ls-dialog .ls-expense-line{padding:10px 0;min-height:48px}
+#ls-dialog .ls-expense-line span{white-space:normal;overflow-wrap:anywhere;font-weight:650}
+#ls-dialog .ls-expense-line small{color:var(--text-secondary)}
+.ls-expense-line em,.ls-audit h3~button b{color:var(--emerald);font-style:normal}
+.ls-expense-line em{font-size:20px}
 

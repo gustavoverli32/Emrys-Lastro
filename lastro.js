@@ -98,6 +98,41 @@ function lsDialog(title,body){
  dialog.onclose=()=>{if(!dialog.open)dialog.replaceChildren()};if(!dialog.open)dialog.showModal()
 }
 function lsClose(){ls('ls-dialog').close();ls('ls-dialog').replaceChildren()}
+function lsExpenseAudit(){
+ const month=gd(), rows=month.despesas, removed=month.despesasRetiradas||[]
+ const {expenses,paid,pending}=Lastro.monthTotals(month)
+ const list=rows.map((x,i)=>{
+  const kind=x.cc?'Fatura':x.recurringId?'Recorrente':'Avulsa'
+  return `<button class="ls-row ls-expense-line" onclick="lsClose();openRowMenu('despesa',${i})">
+   <span>${i+1}. ${esc(x.nome)}<small>${kind} · ${x.status==='pago'?'Paga':'Pendente'}</small></span>
+   <b>${fmt(x.valor)}</b><em aria-hidden="true">›</em></button>`
+ }).join('')
+ const outside=removed.length?'<h3>Fora da soma deste mês</h3>'+removed.map((x,i)=>
+  `<button class="ls-row ls-expense-line" onclick="lsMoveExpense(${i},true)"><span>${esc(x.nome)}<small>${fmt(x.valor)}</small></span><b>Restaurar</b></button>`).join(''):''
+ lsDialog(MN[cm]+' de '+cy,`<div class="ls-audit">
+  <div class="ls-between ls-audit-total"><span>${lsCount(rows.length,'despesa','despesas')}</span><b>${fmt(expenses)}</b></div>
+  <div class="ls-between"><span>Pagas</span><b>${fmt(paid)}</b></div>
+  <div class="ls-between"><span>Pendentes</span><b>${fmt(pending)}</b></div>
+  <div class="ls-audit-items">${list}</div>${outside}</div>`)
+ ls('ls-dialog').scrollTop=0
+}
+function lsMoveExpense(index,restore){
+ const month=gd(), rows=month.despesas.slice(), removed=(month.despesasRetiradas||[]).slice()
+ const [from,to]=restore?[removed,rows]:[rows,removed]
+ if(!from[index]||from[index].cc)return
+ to.push(from.splice(index,1)[0])
+ const next={...month,despesas:rows}
+ if(removed.length)next.despesasRetiradas=removed
+ else delete next.despesasRetiradas
+ data[ck()]=next
+ try{saveMonth()}catch{
+  data[ck()]=month
+  lsDialog('Alteração não salva','<p>Confira o espaço livre no aparelho. A soma anterior foi mantida.</p>')
+  return
+ }
+ render()
+ lsExpenseAudit()
+}
 function lsQuick(){
  lsDialog('Novo lançamento','<div class="ls-options"><button onclick="lsClose();openCcSheet()">Compra no cartão <b>＋</b></button><button onclick="lsGo(0)">Despesa <b>↗</b></button><button onclick="lsGo(1)">Receita <b>↙</b></button><button onclick="lsClose();openSyncModal()">Backup e dados locais <b>→</b></button></div>')
 }
@@ -155,8 +190,7 @@ function lsRender(){
  ls('ls-card').innerHTML=ls('ls-cc-detail').innerHTML=lsCard(idx)
  const series=Array.from({length:6},(_,j)=>{
   const d=new Date(cy,cm+j-5,1),m=data[fk(d.getMonth(),d.getFullYear())]
-  const sum=a=>(a||[]).reduce((s,e)=>s+Lastro.cents(e.valor),0)
-  return {label:MN[d.getMonth()].slice(0,3),v:m?(sum(m.receitas)-sum(m.despesas))/100:null}
+  return {label:MN[d.getMonth()].slice(0,3),v:m?Lastro.monthTotals(m).balance:null}
  })
  const hi=Math.max(0,...series.map(x=>x.v)),lo=Math.min(0,...series.map(x=>x.v))
  ls('ls-trend').innerHTML=lsHidden?'':series.map((s,i)=>{

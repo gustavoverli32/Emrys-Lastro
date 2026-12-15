@@ -1024,7 +1024,7 @@
   .menu-item.danger { color: var(--rose); border-color: var(--rose-border); background: var(--rose-glow); }
   .menu-sub { font-size: 10.5px; color: var(--text-muted); margin: -6px 0 10px; }
 </style>
-<link href="lastro.css?v=7" rel="stylesheet" />
+<link href="lastro.css?v=9" rel="stylesheet" />
 </head>
 <body>
 <div class="app">
@@ -1148,6 +1148,7 @@
         <span class="sec-title">Despesas do Mês</span>
         <span class="sec-total" style="color:var(--rose)" id="dashDtot">—</span>
       </div>
+      <button class="ls-records ls-check-sum" onclick="lsExpenseAudit()" hidden><span></span><b>Conferir soma ›</b></button>
       <div id="dashDlist"></div>
     </div>
   </div>
@@ -1181,6 +1182,7 @@
         <span class="sec-title">Saídas Registradas</span>
         <span class="sec-total" style="color:var(--rose)" id="dTot">—</span>
       </div>
+      <button class="ls-records ls-check-sum" onclick="lsExpenseAudit()" hidden><span></span><b>Conferir soma ›</b></button>
       <div id="dList"></div>
       <div class="add-area">
         <div class="add-grid">
@@ -1564,7 +1566,7 @@
 </div>
 
 
-<dialog id="ls-dialog"></dialog><script src="finance-utils.js"></script><script src="lastro-model.js?v=7"></script><script src="lastro.js?v=7"></script>
+<dialog id="ls-dialog"></dialog><script src="finance-utils.js"></script><script src="lastro-model.js?v=9"></script><script src="lastro.js?v=9"></script>
 <script>
 /* ── ESTADO & CONSTANTES DA APLICAÇÃO ── */
 const MN=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
@@ -1633,7 +1635,16 @@ const saveAllLocal = () => {
   try { lastroStore.setItem('orc-pro-cardtx-v1', JSON.stringify(ctx)); } catch (e) {lsWarn('Falha ao gravar no navegador. Exporte um backup.');throw e}
 };
 
-const save = () => { try { lastroStore.setItem('orc-pro-v2', JSON.stringify(data)); } catch (e) {lsWarn("Não foi possível gravar. Faça um backup antes de sair.");throw e} triggerCloudSync(); };
+const save = (months=data) => { try { lastroStore.setItem('orc-pro-v2', JSON.stringify(months)); } catch (e) {lsWarn("Não foi possível gravar. Faça um backup antes de sair.");throw e} triggerCloudSync(); };
+// O histórico em memória pode incluir previsões de outros meses abertos para consulta.
+function saveMonth(){
+  const {payload,errors}=Lastro.readSaved(lastroStore);
+  if(errors.includes('data')){
+    lsWarn('Não foi possível conferir o histórico. Faça uma cópia antes de continuar.');
+    throw Error('Histórico ilegível');
+  }
+  save({...payload.data,[ck()]:gd()});
+}
 const saveR = () => { try { lastroStore.setItem('orc-pro-rec-v2', JSON.stringify(recs)); } catch (e) {lsWarn("Não foi possível gravar. Faça um backup antes de sair.");throw e} triggerCloudSync(); };
 const saveRR = () => { try { lastroStore.setItem('orc-pro-recr-v1', JSON.stringify(recsR)); } catch (e) {lsWarn("Não foi possível gravar. Faça um backup antes de sair.");throw e} triggerCloudSync(); };
 const saveFin = () => { try { lastroStore.setItem('orc-pro-fin-v2', JSON.stringify(finData)); } catch (e) {lsWarn("Não foi possível gravar. Faça um backup antes de sair.");throw e} triggerCloudSync(); };
@@ -1641,34 +1652,12 @@ const saveCards = () => { try { lastroStore.setItem('orc-pro-cards-v1', JSON.str
 const saveCtx = () => { try { lastroStore.setItem('orc-pro-cardtx-v1', JSON.stringify(ctx)); purchasesChanged=true; } catch (e) {lsWarn("Não foi possível gravar. Faça um backup antes de sair.");throw e} triggerCloudSync(); };
 const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-function ensure() {
-  const k = ck();
-  if (!data[k]) {
-    data[k] = {
-      receitas: recsR.map(r => ({ recurringId: r.id, nome: r.nome, valor: Number(r.valor) || 0 })),
-      despesas: recs.map(r => ({ recurringId: r.id, nome: r.nome, valor: Number(r.valor) || 0, cat: r.cat || 'outros', status: 'pendente', obs: '' }))
-    };
-  } else {
-    const d = data[k];
-    if (!Array.isArray(d.receitas)) d.receitas = [];
-    if (!Array.isArray(d.despesas)) d.despesas = [];
-
-    if(k<hoje().slice(0,7))return
-    recsR.forEach(r => {
-      if (!d.receitas.some(x => x.recurringId === r.id || (!x.recurringId && x.nome === r.nome))) {
-        d.receitas.push({ recurringId: r.id, nome: r.nome, valor: Number(r.valor) || 0 });
-      }
-    });
-
-    recs.forEach(r => {
-      if (!d.despesas.some(x => x.recurringId === r.id || (!x.recurringId && x.nome === r.nome))) {
-        d.despesas.push({ recurringId: r.id, nome: r.nome, valor: Number(r.valor) || 0, cat: r.cat || 'outros', status: 'pendente', obs: '' });
-      }
-    });
-  }
+function ensure(k = ck()) {
+  if (data[k] && k < hoje().slice(0,7)) return;
+  if (!data[k]) data[k] = {receitas:[],despesas:[]};
+  Lastro.fillMonth(data[k], recsR, recs);
 }
 const gd = () => data[ck()];
-const calcCC = d => d.despesas.filter(i => i.cat === 'cartao').reduce((a, i) => a + Number(i.valor), 0);
 
 /* ── RENDERIZADOR PRINCIPAL ── */
 function render() {
@@ -1676,11 +1665,11 @@ function render() {
   syncCC();
   document.getElementById('mlabel').textContent = MN[cm].slice(0, 3).toUpperCase() + ' ' + cy;
   const d = gd();
-  const totR = d.receitas.reduce((a, i) => a + Number(i.valor), 0);
-  const totD = d.despesas.reduce((a, i) => a + Number(i.valor), 0);
-  const totCC = calcCC(d);
-  const totPend = d.despesas.filter(i => i.status === 'pendente').reduce((a, i) => a + Number(i.valor), 0);
-  const saldo = totR - totD;
+  const {income:totR,expenses:totD,card:totCC,pending:totPend,balance:saldo} = Lastro.monthTotals(d);
+  document.querySelectorAll('.ls-check-sum').forEach(button=>{
+    button.hidden = !d.despesas.length && !d.despesasRetiradas?.length;
+    button.querySelector('span').textContent = lsCount(d.despesas.length,'despesa','despesas');
+  });
 
   const ha = document.getElementById('heroAmt');
   ha.textContent = fmt(saldo);
@@ -2110,7 +2099,8 @@ function removeProof() {
 /* ── HISTÓRICO MENSAL ── */
 function renderHist() {
   const keys = Lastro.summary({data}).months.reverse();
-  const ccArr = keys.map(k => calcCC(data[k]));
+  const totals = keys.map(k => Lastro.monthTotals(data[k]));
+  const ccArr = totals.map(t => t.card);
 
   if (!keys.length) {
     document.getElementById('histList').innerHTML = '<div class="empty-state">Nenhum dado registrado ainda no histórico</div>';
@@ -2120,10 +2110,7 @@ function renderHist() {
   document.getElementById('histList').innerHTML = keys.map((k, i) => {
     const d = data[k];
     const [y, m] = k.split('-');
-    const tR = d.receitas.reduce((a, x) => a + Number(x.valor), 0);
-    const tD = d.despesas.reduce((a, x) => a + Number(x.valor), 0);
-    const tCC = calcCC(d);
-    const s = tR - tD;
+    const {income:tR,expenses:tD,card:tCC,balance:s} = totals[i];
     const barPct = tR > 0 ? Math.min(Math.round(tD / tR * 100), 100) : 0;
     let trend = '';
     
@@ -2186,9 +2173,7 @@ function toggleDetail(k) {
 
 function renderDetailBars(k) {
   const d = data[k];
-  const tR = d.receitas.reduce((a, i) => a + Number(i.valor), 0);
-  const tD = d.despesas.reduce((a, i) => a + Number(i.valor), 0);
-  const tCC = calcCC(d);
+  const {income:tR,expenses:tD,card:tCC} = Lastro.monthTotals(d);
   const mx = Math.max(tR, tD, 1);
   const byCat = {};
   d.despesas.forEach(i => { byCat[i.cat] = (byCat[i.cat] || 0) + Number(i.valor); });
@@ -2259,7 +2244,7 @@ function openEditD(idx) {
       <option value="pendente" ${i.status === 'pendente' ? 'selected' : ''}>Pendente</option>
       <option value="pago" ${i.status === 'pago' ? 'selected' : ''}>Pago</option>
     </select>
-    <input id="eObs" class="form-input" value="${i.obs || ''}" placeholder="Observação (opcional)" style="flex:1;" />`;
+    <input id="eObs" class="form-input" value="${esc(i.obs)}" placeholder="Observação (opcional)" style="flex:1;" />`;
   document.getElementById('editModal').style.display = 'flex';
 }
 
@@ -2268,14 +2253,14 @@ function saveEdit() {
   const valor = parseFloat(document.getElementById('eVal').value) || 0;
   if (!nome) return;
   if (editMode === 'receita') {
-    gd().receitas[editIdx] = { nome, valor };
+    gd().receitas[editIdx] = { ...gd().receitas[editIdx], nome, valor };
   } else {
     const cat = document.getElementById('eCat').value;
     const status = document.getElementById('eStat').value;
     const obs = document.getElementById('eObs').value.trim();
-    gd().despesas[editIdx] = { nome, valor, cat, status, obs };
+    gd().despesas[editIdx] = { ...gd().despesas[editIdx], nome, valor, cat, status, obs };
   }
-  save(); closeModalDirect(); render();
+  saveMonth(); closeModalDirect(); render();
 }
 
 function closeModal(e) { if (e.target === document.getElementById('editModal')) closeModalDirect(); }
@@ -2320,12 +2305,7 @@ function syncCC() {
   });
 
   allKeys.forEach(k => {
-    if (!data[k]) {
-      data[k] = {
-        receitas: recsR.map(r => ({ nome: r.nome, valor: Number(r.valor) || 0 })),
-        despesas: recs.map(r => ({ nome: r.nome, valor: Number(r.valor) || 0, cat: r.cat || 'outros', status: 'pendente', obs: '' }))
-      };
-    }
+    if (!data[k]) ensure(k);
     const d = data[k];
     if (!Array.isArray(d.despesas)) d.despesas = [];
     const tot = Math.round(ccTotal(k, 'todos')*100)/100;
@@ -2682,11 +2662,12 @@ function addR() {
   const n = document.getElementById('rNome').value.trim();
   const v = parseFloat(document.getElementById('rVal').value) || 0;
   if (!n) return;
-  gd().receitas.push({ nome: n, valor: v });
+  const entry = { nome: n, valor: v };
+  gd().receitas.push(entry);
   const rec = document.getElementById('rRec');
-  if (rec && rec.checked && !recsR.some(x => x.nome === n && Number(x.valor) === v)) { recsR.push({ id: makeId('recr'), nome: n, valor: v }); saveRR(); rec.checked = false; }
+  if (rec && rec.checked && !recsR.some(x => x.nome === n && Number(x.valor) === v)) { entry.recurringId = makeId('recr'); recsR.push({ id: entry.recurringId, nome: n, valor: v }); saveRR(); rec.checked = false; }
   document.getElementById('rNome').value = ''; document.getElementById('rVal').value = '';
-  save(); render();
+  saveMonth(); render();
 }
 
 function addRecR() {
@@ -2717,7 +2698,7 @@ function openRowMenu(kind, idx) {
   } else {
     const podeEditar = kind === 'receita' || kind === 'despesa' || kind === 'cc';
     body = (podeEditar ? `<button class="menu-item" onclick="rowMenuAct('edit')">${SVG_EDIT_LG}<span>Editar</span></button>` : '')
-      + `<button class="menu-item danger" onclick="rowMenuAct('del')">${SVG_DEL_LG}<span>Excluir</span></button>`;
+      + `<button class="menu-item danger" onclick="rowMenuAct('del')">${SVG_DEL_LG}<span>${kind==='despesa'?'Retirar só deste mês':'Excluir'}</span></button>`;
   }
 
   rowMenu = { kind, idx };
@@ -2756,11 +2737,12 @@ function addD() {
   const obs = document.getElementById('dObs').value.trim();
   const rec = document.getElementById('dRec').checked;
   if (!n) return;
-  gd().despesas.push({ nome: n, valor: v, cat, status: st, obs });
-  if (rec && !recs.some(x => x.nome === n && x.cat === cat && Number(x.valor) === v)) { recs.push({ id: makeId('rec'), nome: n, valor: v, cat }); saveR(); }
+  const entry = { nome: n, valor: v, cat, status: st, obs };
+  gd().despesas.push(entry);
+  if (rec && !recs.some(x => x.nome === n && x.cat === cat && Number(x.valor) === v)) { entry.recurringId = makeId('rec'); recs.push({ id: entry.recurringId, nome: n, valor: v, cat }); saveR(); }
   ['dNome', 'dVal', 'dObs'].forEach(id => document.getElementById(id).value = '');
   document.getElementById('dRec').checked = false;
-  save(); render();
+  saveMonth(); render();
 }
 
 function addRec() {
@@ -2794,23 +2776,13 @@ function delR(i) {
 }
 
 function delD(i) {
-  const list = gd().despesas;
-  if (!list[i]) return;
-  if (list[i].cc) return;
-  const name = list[i].nome;
-  list.splice(i, 1);
-  const recIdx = recs.findIndex(r => r.nome === name);
-  if (recIdx !== -1) {
-    recs.splice(recIdx, 1);
-    saveR();
-    Object.keys(data).forEach(k => {
-      if (data[k] && Array.isArray(data[k].despesas)) {
-        data[k].despesas = data[k].despesas.filter(x => x.nome !== name);
-      }
-    });
-  }
-  save();
-  render();
+  const item = gd().despesas[i];
+  if (!item || item.cc) return;
+  lsDialog('Retirar só deste mês?',
+    `<p><strong>${esc(item.nome)} · ${fmt(item.valor)}</strong></p>
+    <p>Essa despesa sai da soma de ${MN[cm].toLowerCase()} de ${cy}. Os outros meses ficam iguais. Para desfazer, use “Conferir soma”.</p>
+    <div class="ls-between"><button class="ls-link" onclick="lsClose()">Cancelar</button>
+    <button class="ls-action" onclick="lsMoveExpense(${i},false)">Retirar do mês</button></div>`);
 }
 
 function delRec(i) {
@@ -2840,7 +2812,7 @@ function delRecR(i) {
   save();
   render();
 }
-function togD(i) { const x = gd().despesas[i]; x.status = x.status === 'pago' ? 'pendente' : 'pago'; save(); render(); }
+function togD(i) { const x = gd().despesas[i]; x.status = x.status === 'pago' ? 'pendente' : 'pago'; saveMonth(); render(); }
 
 let pendingDelKey = null;
 function delMonth(k) {

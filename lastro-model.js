@@ -8,6 +8,33 @@
   finData:'orc-pro-fin-v2',cards:'orc-pro-cards-v1',ctx:'orc-pro-cardtx-v1'
  })
  const record=o=>!!o&&typeof o==='object'&&!Array.isArray(o)
+ // A fatura já é uma linha da lista. Cartão, pagas e pendentes são subtotais.
+ function monthTotals(month){
+  const income=month.receitas.reduce((n,x)=>n+cents(x.valor),0)
+  let paid=0,pending=0,card=0
+  for(const row of month.despesas){
+   const amount=cents(row.valor)
+   if(row.status==='pago')paid+=amount
+   else pending+=amount
+   if(row.cc||row.cat==='cartao')card+=amount
+  }
+  const expenses=paid+pending
+  return {income:income/100,expenses:expenses/100,paid:paid/100,pending:pending/100,card:card/100,balance:(income-expenses)/100}
+ }
+ // Reconhece os registros antigos pelo nome antes de uma eventual edição.
+ function fillMonth(month,incomes,expenses){
+  function fill(list,rules,extra,removed=[]){
+   for(const rule of rules){
+    if(list.some(x=>x.recurringId===rule.id)||removed.some(x=>x.recurringId===rule.id))continue
+    const legacy=list.find(x=>!x.cc&&!x.recurringId&&x.nome===rule.nome)
+    if(legacy)legacy.recurringId=rule.id
+    else list.push({recurringId:rule.id,nome:rule.nome,valor:Number(rule.valor)||0,...extra(rule)})
+   }
+  }
+  fill(month.receitas,incomes,()=>({}))
+  fill(month.despesas,expenses,r=>({cat:r.cat||'outros',status:'pendente',obs:''}),month.despesasRetiradas)
+  return month
+ }
  function validFin(f){
   if(f==null)return true
   if(!record(f)||('numParcelas' in f&&(!Number.isInteger(Number(f.numParcelas))||f.numParcelas<0||f.numParcelas>1200)))return false
@@ -21,7 +48,8 @@
   const id=s=>typeof s==='string'&&/^[\w-]{1,100}$/.test(s)
   const entry=x=>x&&typeof x.nome==='string'&&Number.isFinite(Number(x.valor))&&(!x.cat||/^[a-z_]+$/.test(x.cat))
   return !!p&&record(p.data)&&validFin(p.finData)&&
-   Object.entries(p.data).every(([k,d])=>/^\d{4}-(0[1-9]|1[0-2])$/.test(k)&&Array.isArray(d?.receitas)&&d.receitas.every(entry)&&Array.isArray(d.despesas)&&d.despesas.every(entry))&&
+   Object.entries(p.data).every(([k,d])=>/^\d{4}-(0[1-9]|1[0-2])$/.test(k)&&Array.isArray(d?.receitas)&&d.receitas.every(entry)&&Array.isArray(d.despesas)&&d.despesas.every(entry)&&
+     (d.despesasRetiradas===undefined||Array.isArray(d.despesasRetiradas)&&d.despesasRetiradas.every(x=>entry(x)&&!x.cc)))&&
    [p.recs,p.recsR].every(a=>a==null||Array.isArray(a)&&a.every(entry))&&
    (p.cards==null||Array.isArray(p.cards)&&p.cards.every(x=>x&&id(x.id)&&typeof x.nome==='string'&&/^#[0-9a-f]{6}$/i.test(x.cor)))&&
    (p.ctx==null||Array.isArray(p.ctx)&&p.ctx.every(x=>entry(x)&&id(x.id)&&id(x.cardId)&&/^\d{4}-\d\d-\d\d$/.test(x.data)&&Number(x.parcelas||1)>=1&&Number(x.parcelas||1)<=360))
@@ -42,7 +70,7 @@
   return {payload,errors}
  }
  function summary(p){
-  const months=Object.keys(p.data).filter(k=>p.data[k].receitas.length||p.data[k].despesas.length).sort()
+  const months=Object.keys(p.data).filter(k=>p.data[k].receitas.length||p.data[k].despesas.length||p.data[k].despesasRetiradas?.length).sort()
   const count=k=>months.reduce((n,m)=>n+p.data[m][k].length,0)
   const f=p.finData,parts=Object.values(f?.parcelas||{})
   const payments=parts.filter(x=>x.pago).length
@@ -95,7 +123,7 @@
   rows.forEach(r=>add(r.t.cat||'outros',r.p.valor))
   return [...vals].sort((a,b)=>b[1]-a[1]).map(([cat,n])=>({cat,val:n/100}))
  }
- const api={valid,merge,groups,cents,storageKeys,readSaved,summary,restore}
+ const api={valid,merge,groups,cents,monthTotals,fillMonth,storageKeys,readSaved,summary,restore}
  if(typeof module!=='undefined')module.exports=api
  g.Lastro=api
 })(globalThis)
