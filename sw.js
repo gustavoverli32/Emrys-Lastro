@@ -1,4 +1,4 @@
-const CACHE_NAME = 'emrys-lastro-v16';
+const CACHE_NAME = 'emrys-lastro-v17';
 const scopeURL = new URL(self.registration.scope);
 const ASSETS_TO_CACHE = [
   './',
@@ -7,7 +7,7 @@ const ASSETS_TO_CACHE = [
   './icon.svg',
   './icon-192.png',
   './icon-512.png',
-  './finance-utils.js', './lastro.css?v=16', './lastro-model.js?v=16', './lastro-agente.js?v=16', './lastro-whatsapp.js?v=16', './lastro.js?v=16', './lastro-dm.woff2'
+  './finance-utils.js', './lastro.css?v=17', './lastro-model.js?v=17', './lastro-agente.js?v=17', './lastro-whatsapp.js?v=17', './lastro.js?v=17', './lastro-dm.woff2'
 ];
 
 // Instalação do Service Worker & Caching Inicial

@@ -53,6 +53,8 @@ body .cc-fab{background:var(--emerald);color:#06352b}
 #ls-month-track span{display:flex;align-items:flex-end;border-radius:6px;width:100%;height:43px;background:#e1fff40c;overflow:hidden}
 #ls-month-track i{width:100%;height:100%;transform-origin:bottom;border-radius:6px;opacity:.6}
 #ls-month-track.ls-masked i{visibility:hidden}
+#ls-month-track.ls-gliding button{pointer-events:none}
+#ls-month-track.ls-gliding :is(b,span,i){transition-duration:65ms}
 #ls-month-track b{font-weight:560;padding:2px 6px;border-radius:8px}
 #ls-month-track [aria-pressed=true] i{opacity:1}
 @media(hover:hover){#ls-month-track button:hover i{opacity:.9}}

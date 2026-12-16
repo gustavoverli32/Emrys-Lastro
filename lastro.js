@@ -400,7 +400,7 @@ let lsDrawMonths
 function lsStartMonths(){
  const area=ls('ls-months'),track=ls('ls-month-track')
  const center=7, visible=5
- let month=null,slide=null,drag=null,ignoreClick=false,wheelEnd
+ let month=null,slide=null,glide=null,drag=null,ignoreClick=false,wheelEnd
  const reduced=()=>window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
  for(let i=0;i<2*center+1;i++){
   const b=document.createElement('button')
@@ -429,23 +429,34 @@ function lsStartMonths(){
    {transform:'translate3d(-100%,0,0)'}
   ],{duration:Math.min(360,190+distance*90),easing:'cubic-bezier(.24,.48,.25,1)'})
  }
+ const selected=()=>cy*12+cm
  function draw(){
-  const current=cy*12+cm,step=month===null?0:current-month
-  month=current
+  const current=selected()
+  if(glide&&current===glide.base)return paint(month)
+  const step=month===null?0:current-month
+  if(glide){
+   stopGlide()
+   move(0)
+  }
   if(step){
    const {dx,width}=position()
    drag=null
-   if(Math.abs(step)<=5){
-    for(let i=0;i<Math.abs(step);i++){
-     if(step>0)track.append(track.firstElementChild)
-     else track.prepend(track.lastElementChild)
-    }
-    settle(dx+step*width/visible,width)
-   }else settle(0,width)
+   settle(Math.abs(step)<=visible?dx+step*width/visible:0,width)
+  }
+  paint(current)
+ }
+ function paint(current){
+  const step=month===null?0:current-month
+  month=current
+  if(Math.abs(step)<=visible){
+   for(let i=0;i<Math.abs(step);i++){
+    if(step>0)track.append(track.firstElementChild)
+    else track.prepend(track.lastElementChild)
+   }
   }
   const focused=track.contains(document.activeElement)
   const months=Array.from(track.children,(b,i)=>{
-   const offset=i-center,d=new Date(cy,cm+offset,1),m=d.getMonth(),year=d.getFullYear()
+   const offset=i-center,index=current+offset,m=index%12,year=Math.floor(index/12)
    const entry=data[fk(m,year)]
    return {b,offset,m,year,value:entry?Lastro.monthTotals(entry).balance:null}
   })
@@ -468,16 +479,73 @@ function lsStartMonths(){
   track.classList.toggle('ls-masked',lsHidden)
   if(focused&&step)track.children[center].focus({preventScroll:true})
  }
- function snap(dx,width,flick=false){
-  const amount=width?-dx/(width/visible):0
-  const step=Math.round(Math.abs(amount))||(amount&&(flick||Math.abs(amount)>.38)?1:0)
-  if(step)chM(Math.sign(amount)*step)
-  else settle(dx,width)
+ // A velocidade recente importa mais que o tempo total com o dedo na tela.
+ // A média exponencial usa milissegundos para funcionar a 60 e 120 Hz.
+ function sample(d,e){
+  const dt=e.timeStamp-d.at
+  if(dt<=0)return
+  const speed=(e.clientX-d.lastX)/dt
+  d.speed+=(speed-d.speed)*(1-Math.exp(-dt/35))
+  d.lastX=e.clientX
+  d.at=e.timeStamp
  }
+ function stopGlide(){
+  cancelAnimationFrame(glide.frame)
+  glide=null
+  track.classList.remove('ls-gliding')
+ }
+ function brake(){
+  if(!glide)return false
+  stopGlide()
+  const step=month-selected()
+  if(step)chM(step)
+  const {dx,width}=position()
+  settle(dx,width)
+  return true
+ }
+ function snap(dx,width,velocity=0){
+  if(!width)return move(0)
+  const unit=width/visible,start=-dx/unit
+  const speed=Math.abs(velocity)*1000/unit // meses por segundo
+  const extra=24*Math.tanh(Math.max(0,speed-2.5)/80)
+  if(extra<.5||reduced()||!window.requestAnimationFrame){
+   const step=Math.round(Math.abs(start))||(Math.abs(start)>.38?1:0)
+   if(step)chM(Math.sign(start)*step)
+   else settle(dx,width)
+   return
+  }
+
+  // A curva cúbica parte da velocidade de soltura e chega a zero no centro.
+  const end=Math.round(start-Math.sign(velocity)*extra)
+  const duration=Math.max(220,Math.min(1100,3000*Math.abs(end-start)/speed))
+  const base=selected(),at=performance.now()
+  glide={base,frame:0}
+  track.classList.add('ls-gliding')
+  function frame(now){
+   const t=Math.min(1,Math.max(0,(now-at)/duration))
+   const pos=end+(start-end)*(1-t)**3
+   const index=Math.round(pos)
+   // Só o seletor gira. Não abrir nem calcular faturas de cada mês intermediário.
+   if(month!==base+index)paint(base+index)
+   move((index-pos)*unit)
+   if(t<1){
+    glide.frame=requestAnimationFrame(frame)
+   }else{
+    stopGlide()
+    if(end)chM(end)
+   }
+  }
+  frame(at)
+ }
+ // Frear antes de usar outro controle impede que um gesto altere o mês depois.
+ document.addEventListener('pointerdown',e=>{
+  if(glide&&!area.contains(e.target))brake()
+ },true)
+ document.addEventListener('keydown',()=>{if(glide)brake()},true)
  area.addEventListener('pointerdown',e=>{
   if(e.button!==0||e.isPrimary===false)return
   ignoreClick=false
-  drag={id:e.pointerId,x:e.clientX,y:e.clientY,at:e.timeStamp}
+  drag={id:e.pointerId,x:e.clientX,y:e.clientY,at:e.timeStamp,lastX:e.clientX,speed:0,stopped:brake()}
  })
  area.addEventListener('pointermove',e=>{
   if(!drag||e.pointerId!==drag.id)return
@@ -492,18 +560,19 @@ function lsStartMonths(){
    drag.width=width
    area.setPointerCapture(e.pointerId)
   }
+  sample(drag,e)
   drag.dx=Math.max(-drag.width,Math.min(drag.width,drag.start+x))
   move(drag.dx)
  })
  function finish(e){
   if(!drag||drag.id!==e.pointerId)return
   if(e.type==='lostpointercapture'&&e.target!==area)return
-  const {dx,width,x,at}=drag
+  const d=drag
   drag=null
-  if(!ignoreClick)return
-  if(e.type!=='pointerup')return settle(dx,width)
-  const flick=Math.abs(e.clientX-x)>14&&e.timeStamp-at<160
-  snap(dx,width,flick)
+  if(!ignoreClick){ignoreClick=d.stopped;return}
+  if(e.type!=='pointerup')return settle(d.dx,d.width)
+  sample(d,e)
+  snap(d.dx,d.width,d.speed)
  }
  for(const event of ['pointerup','pointercancel','lostpointercapture'])area.addEventListener(event,finish)
  area.addEventListener('click',e=>{
@@ -519,6 +588,7 @@ function lsStartMonths(){
  area.addEventListener('wheel',e=>{
   if(e.ctrlKey||drag||(!e.shiftKey&&Math.abs(e.deltaX)<=Math.abs(e.deltaY)))return
   e.preventDefault()
+  brake()
   const {dx,width}=position()
   const delta=(e.deltaX||e.deltaY)*(e.deltaMode?16:1)
   const offset=Math.max(-width,Math.min(width,dx-delta))
@@ -848,7 +918,7 @@ async function lsDisconnect(){
 
 function lsMore(){
  const actions=[['recorrentes','Recorrentes'],['financiamento','Financiamento'],['historico','Histórico']]
- lsDialog('Mais opções','<div class="ls-options">'+actions.map(([k,v])=>'<button data-page="'+k+'">'+v+' <b>→</b></button>').join('')+(lsHosted?'<button onclick="LastroWA.painel()">WhatsApp <b>→</b></button>':'')+'<button onclick="lsFinance()">Open Finance <b>↗</b></button><button onclick="lsClose();openSyncModal()">Backup e dados locais <b>→</b></button></div><small>Lastro · versão 16</small>')
+ lsDialog('Mais opções','<div class="ls-options">'+actions.map(([k,v])=>'<button data-page="'+k+'">'+v+' <b>→</b></button>').join('')+(lsHosted?'<button onclick="LastroWA.painel()">WhatsApp <b>→</b></button>':'')+'<button onclick="lsFinance()">Open Finance <b>↗</b></button><button onclick="lsClose();openSyncModal()">Backup e dados locais <b>→</b></button></div><small>Lastro · versão 17</small>')
  ls('ls-dialog').querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{lsClose();goTab(b.dataset.page)})
 }
 
