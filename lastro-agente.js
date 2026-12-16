@@ -149,14 +149,16 @@
   const igual = (t, a) => t.banco === true && t.id === a.id && t.cardId === a.cartao &&
     t.data === a.dia && Math.round(t.valor * 100) === a.centavos
   // Projeção para exibição. Não gravar o nome escolhido em t.nome, usado em Lastro.merge.
+  const corresponde=(t,a)=>igual(t,a)&&t.local!=='Pendente no banco'
   function nomeExibido(t, apelidos) {
     const a = apelidos.get(t.id)
-    return a && igual(t,a) && t.local !== 'Pendente no banco' ? a.nome : t.nome
+    return a && a.nome && corresponde(t,a) ? a.nome : t.nome
   }
   function conferir(pedido, banco, ctx, apelidos, agora, escolha = null) {
     if (!Number.isSafeInteger(agora) || !Number.isSafeInteger(pedido.expira) || agora >= pedido.expira) return {estado:'expirado'}
     if (!banco || banco.skipped || !Array.isArray(ctx) || !Array.isArray(banco.cards) || !Array.isArray(banco.tx)) return {estado:'incompleto'}
-    const tipo = tipos.find(([nome]) => nome === pedido.item)||
+    const soCategoria=pedido.somenteCategoria===true&&!!pedido.categoria
+    const tipo = soCategoria?['categoria',null,null]:tipos.find(([nome]) => simples(nome) === simples(pedido.item))||
       (pedido.livre===true&&/^[a-z][a-z ]{1,38}$/.test(pedido.item)?[pedido.item,null,null]:null)
     if (!tipo) return pedir
     const cartoes = new Set(banco.cards.filter(c => confereCartao(c, pedido.cartao)).map(c => c.id))
@@ -174,18 +176,21 @@
     const id = 'of-'+r.id
     const titulo=typeof pedido.titulo==='string'&&/^[\p{L}][\p{L} ]{1,38}$/u.test(pedido.titulo)?pedido.titulo:''
     const nome=titulo||(pedido.livre?rotulo(pedido.item,pedido.item):'Compra de '+tipo[0])
-    const a = {id, cartao:'of-'+r.card, dia:r.date, centavos:r.amount, nome}
+    const a = {id, cartao:'of-'+r.card, dia:r.date, centavos:r.amount, nome:soCategoria?'':nome}
     // Se a importação reteve um mês protegido ou conciliou um manual, não criar um segundo registro.
     const t = ctx.find(t => igual(t,a))
     if (!t || banco.protegidas?.includes(id)) return {estado:'naoImportada'}
     if (r.pending !== false || t.local === 'Pendente no banco') return {estado:'pendente'}
-    if (apelidos.has(id)) return {estado:'identificada'}
+    // Um pedido só de categoria pode complementar um nome já salvo e vice-versa.
+    const anterior=apelidos.get(id)
+    if (anterior && (anterior.nome&&!soCategoria || anterior.categoria&&pedido.categoria)) return {estado:'identificada'}
     const lojista = simples(r.name)
     // A razão social costuma ser diferente do que foi comprado. Só um indício
     // conflitante ou uma parcela pede revisão depois de uma correspondência única.
     const conflito=tipo[2]&&tipos.some(x=>x[2].source!==tipo[2].source&&x[2].test(lojista))
     if (escolha === null && (conflito || r.installment)) return revisar
     // Chamar novamente com a escolha feita no iPhone apenas após revalidar as opções.
+    if(pedido.categoria)a.categoria=pedido.categoria
     return {estado:'nomeada', apelido:a}
   }
   function decodificar(texto,quando){
@@ -194,7 +199,7 @@
     const {pedido}=interpretar(simulacao?texto.replace(inicio,''):texto,quando)
     return pedido?{estado:simulacao?'teste':'aguardando',pedido}:{estado:'esclarecer',simulacao}
   }
-  const api = {interpretar, decodificar, conferir, nomeExibido}
+  const api = {interpretar, decodificar, conferir, nomeExibido, corresponde}
   if (typeof module !== 'undefined') module.exports = api
   else root.AgenteLastro = api
 })(globalThis)

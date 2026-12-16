@@ -950,7 +950,7 @@
   .menu-item.danger { color: var(--rose); border-color: var(--rose-border); background: var(--rose-glow); }
   .menu-sub { font-size: 10.5px; color: var(--text-muted); margin: -6px 0 10px; }
 </style>
-<link href="lastro.css?v=17" rel="stylesheet" />
+<link href="lastro.css?v=18" rel="stylesheet" />
 </head>
 <body>
 <div class="app">
@@ -1013,6 +1013,10 @@
       <button class="nav-btn" onclick="goTab('historico',this)">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8v4l3 3"/><circle cx="12" cy="12" r="9"/><path d="M3.05 11a9 9 0 1 1 .5 4m-.5 5v-5h5"/></svg>
         <span>Histórico</span>
+      </button>
+      <button type="button" class="nav-btn ls-extra-nav" onclick="lsMore()">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>
+        <span>Mais</span>
       </button>
     </div>
   </div>
@@ -1505,7 +1509,7 @@
 </div>
 
 
-<dialog id="ls-dialog"></dialog><script src="finance-utils.js"></script><script src="lastro-model.js?v=17"></script><script src="lastro-agente.js?v=17"></script><script src="lastro-whatsapp.js?v=17"></script><script src="lastro.js?v=17"></script>
+<dialog id="ls-dialog"></dialog><script src="finance-utils.js"></script><script src="lastro-model.js?v=18"></script><script src="lastro-agente.js?v=18"></script><script src="lastro-whatsapp.js?v=18"></script><script src="lastro.js?v=18"></script>
 <script>
 /* ── ESTADO & CONSTANTES DA APLICAÇÃO ── */
 const MN=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
@@ -2217,7 +2221,7 @@ function ccMonth(key, cardId) {
   const rows = [];
   ctx.forEach(t => {
     if (cardId && cardId !== 'todos' && (t.cartaoConciliado || t.cardId) !== cardId) return;
-    parcelasDe(t).forEach(p => { if (p.key === key) rows.push({ t, p }); });
+    parcelasDe(t).forEach(p => { if (p.key === key) rows.push({ t:LastroWA.projetar(t), p }); });
   });
   return rows.sort((a, b) => String(b.t.data).localeCompare(String(a.t.data)));
 }
@@ -2887,6 +2891,3 @@ function applyImportedJson(jsonStr) {
 <script>window.updateSyncBadge = () => { const el = document.getElementById("syncBadge"); if (el) el.textContent = "Local"; }; window.updateSyncBadge();</script>
 </body>
 </html>
-
-
-

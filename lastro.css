@@ -315,3 +315,16 @@ body .item-sub{color:#a6b8b4}
  .ls-legend button{gap:5px}
  .ls-legend button small{font-size:11px}
 }
+
+#ls-muse .muse-selo{display:inline-block;background:#77ebba14;color:var(--emerald);padding:7px 11px;border-radius:14px;font-size:12px;font-weight:700;margin-top:12px}
+#ls-muse .muse-exemplo{padding:16px;margin:16px 0;background:linear-gradient(130deg,#143b35,#142521);border:1px solid #76edba33;border-radius:17px}
+#ls-muse .muse-exemplo div{display:flex;align-items:baseline;justify-content:space-between;border-top:1px solid #ffffff17;padding:13px 0 3px;color:var(--text-primary)}
+#ls-muse .muse-exemplo span,#ls-muse .muse-nota{font-size:12px;color:var(--text-secondary)}
+#ls-muse .muse-exemplo p{font-size:15px;color:var(--text-primary);margin:7px 0 14px}
+#ls-muse .muse-nota{border-top:1px solid var(--border-color);padding-top:13px;margin-bottom:0}
+#ls-muse button{min-height:44px;width:100%}
+#ls-muse button:disabled{opacity:.6}
+#ls-muse textarea{width:100%;font-size:16px;background:var(--bg-input);color:inherit;border-radius:12px;padding:10px;height:120px;margin-top:10px}
+#ls-muse #muse-revogar,#ls-muse #muse-aviso{color:#ffbb99}
+#ls-muse #muse-aviso:empty{display:none}
+@media(max-width:929px){body .nav .ls-extra-nav{display:none}}

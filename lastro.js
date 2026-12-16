@@ -337,7 +337,7 @@ function lsRenderSpending(){
  const today=hoje(),month=ck()
  if(lsSpendDay!==today||lsSpendMonth!==month)lsSpendExpanded=false
  lsSpendDay=today;lsSpendMonth=month
- const {items,start,end,total}=Lastro.spending(ctx,lsPeriod,today,month)
+ const {items,start,end,total}=Lastro.spending(ctx.map(LastroWA.projetar),lsPeriod,today,month)
  const date=d=>d.slice(8,10)+'/'+d.slice(5,7)
  const range=lsPeriod==='month'?MN[cm]+' '+cy:start===end?date(start):date(start)+' a '+date(end)
  ls('ls-spend-title').textContent=lsPeriodTitles[lsPeriod]
@@ -618,8 +618,8 @@ function lsBreakdown(i){
 function lsBankCategory(id){
  const row=ctx.find(t=>t.id===id)
  const cycle=row.vencimentoFatura?'Vencimento em '+row.vencimentoFatura.split('-').reverse().join('/'):row.mesFatura?(row.estimada?'Fatura estimada pelo Lastro para ':'Fatura prevista para ')+row.mesFatura.split('-').reverse().join('/'):'Sem vencimento informado'
- lsDialog('Compra sincronizada','<p>'+esc(LastroWA.nome(row))+' · '+fmt(row.valor)+(LastroWA.nome(row)!==row.nome?'<br>Nome no banco · '+esc(row.nome)+'<br><button class="ls-link" onclick="LastroWA.painel()">Ver pedido do WhatsApp</button>':'')+'</p><p>Lançamento em '+esc(row.data.split('-').reverse().join('/'))+'<br>'+esc(cycle)+'</p><label>Categoria<select id="ls-bankcat">'+CATS.map(k=>'<option value="'+k+'" '+(row.cat===k?'selected':'')+'>'+CAT_NAMES[k]+'</option>').join('')+'</select></label><p>Data e valor vêm da Pluggy. A categoria escolhida fica neste dispositivo.</p><button id="ls-category" class="ls-action">Salvar categoria</button>')
- ls('ls-category').onclick=()=>{row.cat=ls('ls-bankcat').value;saveCtx();lsClose();render()}
+ lsDialog('Compra sincronizada','<p>'+esc(LastroWA.nome(row))+' · '+fmt(row.valor)+(LastroWA.nome(row)!==row.nome||LastroWA.projetar(row)!==row?'<br>Nome no banco · '+esc(row.nome)+'<br><button class="ls-link" onclick="LastroWA.painel()">Ver pedido de identificação</button>':'')+'</p><p>Lançamento em '+esc(row.data.split('-').reverse().join('/'))+'<br>'+esc(cycle)+'</p><label>Categoria<select id="ls-bankcat">'+CATS.map(k=>'<option value="'+k+'" '+(LastroWA.projetar(row).cat===k?'selected':'')+'>'+CAT_NAMES[k]+'</option>').join('')+'</select></label><p>Data e valor vêm da Pluggy. A categoria escolhida fica neste dispositivo.</p><button id="ls-category" class="ls-action">Salvar categoria</button>')
+ ls('ls-category').onclick=()=>{LastroWA.preferirCategoria(row);row.cat=ls('ls-bankcat').value;saveCtx();lsClose();render()}
 }
 async function lsApi(action,v={}){
  const response=await fetch('/api/'+action,{method:'POST',headers:{'Content-Type':'application/json','X-Lastro':lsSession},body:JSON.stringify(action==='connect-token'?v:{rev:lsRev,...v})})
@@ -918,8 +918,6 @@ async function lsDisconnect(){
 
 function lsMore(){
  const actions=[['recorrentes','Recorrentes'],['financiamento','Financiamento'],['historico','Histórico']]
- lsDialog('Mais opções','<div class="ls-options">'+actions.map(([k,v])=>'<button data-page="'+k+'">'+v+' <b>→</b></button>').join('')+(lsHosted?'<button onclick="LastroWA.painel()">WhatsApp <b>→</b></button>':'')+'<button onclick="lsFinance()">Open Finance <b>↗</b></button><button onclick="lsClose();openSyncModal()">Backup e dados locais <b>→</b></button></div><small>Lastro · versão 17</small>')
+ lsDialog('Mais opções','<div class="ls-options">'+actions.map(([k,v])=>'<button data-page="'+k+'">'+v+' <b>→</b></button>').join('')+(lsHosted?'<button onclick="LastroWA.painel()">WhatsApp <b>→</b></button>':'')+((lsHosted||lsExample)?'<button id="ls-muse-open" onclick="LastroWA.muse()">Muse <b>→</b></button>':'')+'<button onclick="lsFinance()">Open Finance <b>↗</b></button><button onclick="lsClose();openSyncModal()">Backup e dados locais <b>→</b></button></div><small>Lastro · versão 18</small>')
  ls('ls-dialog').querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{lsClose();goTab(b.dataset.page)})
 }
-
-

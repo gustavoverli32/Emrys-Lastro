@@ -13,17 +13,27 @@ const LastroWA=(()=>{
   esclarecer:'Confira o que entendi ou escreva a compra abaixo.',
   transcrevendo:'Transcrevendo áudio…',audio_indisponivel:'Não consegui ler o áudio. Envie por texto ou renove o acesso à mídia.'
  }
+ const categorias=['mercado','compras','moradia','transporte','alimentacao','saude','lazer','educacao','servicos','outros']
  function valido(v){
   return Array.isArray(v)&&v.every(x=>x&&typeof x.id==='string'&&abc.test(x.id)&&
     Number.isSafeInteger(x.enviadoEm)&&Number(x.id.slice(0,13))===x.enviadoEm&&
     Object.hasOwn(status,x.estado)&&(x.frase==null||typeof x.frase==='string'&&x.frase.length<=400)&&
     (!x.opcoes||Array.isArray(x.opcoes)&&x.opcoes.every(s=>typeof s==='string'))&&
-    (!x.apelido||x.estado==='nomeada'&&typeof x.apelido.nome==='string'&&typeof x.apelido.id==='string')&&
-    (!x.pedido||typeof x.pedido.item==='string'&&typeof x.pedido.cartao==='string'&&
+    (!x.apelido||x.estado==='nomeada'&&typeof x.apelido.nome==='string'&&typeof x.apelido.id==='string'&&(!x.apelido.categoria||categorias.includes(x.apelido.categoria)))&&
+    (!x.pedido||typeof x.pedido.item==='string'&&typeof x.pedido.cartao==='string'&&(!x.pedido.categoria||categorias.includes(x.pedido.categoria))&&
       /^\d{4}-\d\d-\d\d$/.test(x.pedido.dia)&&Number.isSafeInteger(x.pedido.centavos)&&x.pedido.centavos>0&&
       x.pedido.expira===x.enviadoEm+259200000))
  }
- function nomes(v){return new Map(v.filter(x=>x.estado==='nomeada'&&x.apelido).map(x=>[x.apelido.id,x.apelido]))}
+ function combinar(m,a){
+  const b=m.get(a.id)
+  if(!b||b.cartao!==a.cartao||b.dia!==a.dia||b.centavos!==a.centavos){m.set(a.id,a);return}
+  m.set(a.id,{...a,nome:a.nome||b.nome,categoria:a.categoria||b.categoria})
+ }
+ function nomes(v){
+  const m=new Map()
+  for(const x of v)if(x.estado==='nomeada'&&x.apelido)combinar(m,x.apelido)
+  return m
+ }
  function atualizar(anteriores,recebidos,banco,linhas,agora){
   const ativos=new Map(anteriores.map(r=>[r.id,r]))
   for(const x of recebidos){
@@ -52,7 +62,7 @@ const LastroWA=(()=>{
    if(x.revisao&&r.estado==='nomeada'){
     r.estado='revisar';r.opcoes=[r.apelido.id];delete r.apelido
    }
-   if(r.apelido)mapa.set(r.apelido.id,r.apelido)
+   if(r.apelido)combinar(mapa,r.apelido)
    const {opcoes,...resto}=x
    novos.push({...resto,...r,revisao:x.revisao||r.estado==='revisar'})
   }
@@ -76,6 +86,17 @@ const LastroWA=(()=>{
   itens=v;mapa=nomes(v)
  }
  const nome=t=>AgenteLastro.nomeExibido(t,mapa)
+ function projetar(t){
+  const a=mapa.get(t.id)
+  return a?.categoria&&AgenteLastro.corresponde(t,a)?{...t,cat:a.categoria}:t
+ }
+ function preferirCategoria(t){
+  if(!mapa.get(t.id)?.categoria)return
+  salvar(itens.map(x=>{
+   if(x.apelido?.id!==t.id||!x.apelido.categoria)return x
+   return x.apelido.nome?{...x,apelido:{...x.apelido,categoria:undefined}}:{...x,estado:'desfeita',apelido:undefined}
+  }))
+ }
  const pausado=()=>lastroStore.getItem(pausa)==='1'
  async function chamada(device,acao,ids=[]){
   const at=Date.now(),nonce=lsHex(crypto.getRandomValues(new Uint8Array(16)))
@@ -117,7 +138,13 @@ const LastroWA=(()=>{
   try{carregar()}catch{erro='Não consegui ler os nomes deste aparelho.'}
  }
  const dia=s=>s.split('-').reverse().join('/')
- const descrever=x=>x.pedido?(lsHidden?'Compra no cartão':(x.apelido?.nome||x.pedido.titulo||x.pedido.item[0].toUpperCase()+x.pedido.item.slice(1))+' · '+fmt(x.pedido.centavos/100)):x.tipo==='audio'?'Mensagem de voz':'Mensagem de texto'
+ const situacao=x=>{
+  if(x.estado==='nomeada'&&x.apelido?.categoria)return x.apelido.nome?'Nome e categoria salvos':'Categoria salva'
+  if(x.estado==='desfeita'&&x.pedido?.somenteCategoria)return 'Categoria desfeita'
+  if(x.estado==='identificada'&&x.pedido?.categoria)return 'Essa compra já tem uma identificação'
+  return status[x.estado]
+ }
+ const descrever=x=>x.pedido?(lsHidden?'Compra no cartão':(x.apelido?.nome||(x.pedido.somenteCategoria&&CAT_NAMES[x.pedido.categoria])||x.pedido.titulo||x.pedido.item[0].toUpperCase()+x.pedido.item.slice(1))+' · '+fmt(x.pedido.centavos/100)):x.tipo==='audio'?'Mensagem de voz':'Mensagem de texto'
  const pendente=x=>!finais.has(x.estado)
  function desenhar(){
   const b=ls('ls-wa')
@@ -126,7 +153,7 @@ const LastroWA=(()=>{
   const x=visiveis.find(x=>x.estado==='revisar')||visiveis[0]
   b.hidden=!(lsHosted&&lsOfConfig()?.enabled&&!pausado()&&(x||erro))
   if(!b.hidden){
-   b.innerHTML=lsIcon('M4 17a9 9 0 1 1 4 3l-5 1zM8 12l3 3 5-6')+'<span><small>WhatsApp · '+(erro?'Verificar conexão':esc(status[x.estado]))+'</small><b>'+esc(erro?'Revisar conexão':descrever(x))+'</b></span><strong>›</strong>'
+   b.innerHTML=lsIcon('M4 17a9 9 0 1 1 4 3l-5 1zM8 12l3 3 5-6')+'<span><small>'+(x?.tipo==='muse'?'Muse':'WhatsApp')+' · '+(erro?'Verificar conexão':esc(situacao(x)))+'</small><b>'+esc(erro?'Revisar conexão':descrever(x))+'</b></span><strong>›</strong>'
   }
   if(ls('ls-wa-painel')&&!ls('ls-wa-painel').querySelector('textarea:focus'))painel()
  }
@@ -159,20 +186,20 @@ const LastroWA=(()=>{
  function painel(){
   const parou=pausado(),cfg=lsOfConfig()
   const bloco=(x,i)=>{
-   const p=x.pedido,origem=x.tipo==='audio'?'Áudio':'Texto'
+   const p=x.pedido,origem=x.tipo==='muse'?'Muse':x.tipo==='audio'?'Áudio':'Texto'
    const t=x.apelido&&ctx.find(t=>t.id===x.apelido.id)
    const data=p?dia(p.dia):new Date(x.enviadoEm).toLocaleDateString('pt-BR')
    let extra=''
    if(['esclarecer','audio_indisponivel'].includes(x.estado)){
     extra=(!lsHidden?'<label class="wa-frase">Corrigir a mensagem de '+esc(data)+'<textarea maxlength="400" rows="3" placeholder="Ontem comprei gás por 160 reais">'+esc(x.frase||'')+'</textarea></label><button class="ls-link" data-wa="corrigir">Conferir correção</button> · ':'')+'<button class="ls-link" data-wa="cancelar">Descartar</button>'
    }else if(x.apelido){
-    extra=t&&nome(t)===x.apelido.nome?'<small>Nome no banco · '+esc(lsHidden?'••••':t.nome)+'</small>':'<small>A compra original não está disponível nesta leitura.</small>'
-    extra+='<button class="ls-link" data-wa="desfazer">Desfazer nome</button>'
+    extra=t&&AgenteLastro.corresponde(t,x.apelido)?'<small>Nome no banco · '+esc(lsHidden?'••••':t.nome)+'</small>':'<small>A compra original não está disponível nesta leitura.</small>'
+    extra+='<button class="ls-link" data-wa="desfazer">'+(!x.apelido.nome?'Desfazer categoria':x.apelido.categoria?'Desfazer nome e categoria':'Desfazer nome')+'</button>'
    }else if(pendente(x)){
     if(x.estado==='revisar'){
      const opcoes=(x.opcoes||[]).map((id,j)=>{
       const r=ctx.find(t=>t.id===id),c=r&&cardById(r.cardId)
-      if(!r||mapa.has(id)||r.local==='Pendente no banco'||bancoAtual?.protegidas?.includes(id))return ''
+      if(!r||mapa.get(id)?.nome&&!p.somenteCategoria||mapa.get(id)?.categoria&&p.categoria||r.local==='Pendente no banco'||bancoAtual?.protegidas?.includes(id))return ''
       return '<button class="wa-escolha" data-wa="escolher" data-pos="'+j+'">'+esc(lsHidden?'Compra':r.nome)+'<small>'+esc(c?.nome||'Cartão')+' · '+esc(lsHidden?'••••':c?.final||'')+' · '+fmt(r.valor)+'</small></button>'
      }).join('')
      extra+=bancoAtual&&opcoes?opcoes:'<small>Atualize os cartões para conferir as opções.</small>'
@@ -180,10 +207,10 @@ const LastroWA=(()=>{
     extra+='<button class="ls-link" data-wa="cancelar">Cancelar pedido</button>'
    }
    const frase=x.frase&&!lsHidden&&x.estado!=='esclarecer'&&Date.now()-x.enviadoEm<259200000?'<small class="wa-frase">“'+esc(x.frase)+'”</small>':''
-   return '<article data-idx="'+i+'"><small>'+origem+' · '+esc(data)+(p?.cartao&&!lsHidden?' · '+esc(p.cartao):'')+'</small><b>'+esc(descrever(x))+'</b>'+frase+'<p>'+esc(status[x.estado])+'</p>'+extra+'</article>'
+   return '<article data-idx="'+i+'"><small>'+origem+' · '+esc(data)+(p?.categoria&&!p.somenteCategoria&&!lsHidden?' · '+esc(CAT_NAMES[p.categoria]):'')+(p?.cartao&&!lsHidden?' · '+esc(p.cartao):'')+'</small><b>'+esc(descrever(x))+'</b>'+frase+'<p>'+esc(situacao(x))+'</p>'+extra+'</article>'
   }
   const sc=ls('ls-dialog').scrollTop
-  lsDialog('WhatsApp', '<div id="ls-wa-painel"><p>Envie uma compra por texto ou áudio de até 30 segundos. O iPhone confere os cartões na próxima sincronização.</p>'+
+  lsDialog(itens.some(x=>x.tipo==='muse')?'WhatsApp e Muse':'WhatsApp', '<div id="ls-wa-painel"><p>Envie uma compra por texto ou áudio de até 30 segundos. O iPhone confere os cartões na próxima sincronização.</p>'+
    '<a class="wa-chat" href="https://wa.me/15556477836" target="_blank" rel="noopener noreferrer">Abrir conversa ↗</a>'+
    '<p>“Ontem comprei um gás de 160 reais.”</p>'+
    '<small>Você pode dizer hoje, ontem, anteontem ou a data, como “dia 11”. Sem indicar o cartão, a busca inclui todos os cartões sincronizados. Para dar um nome, diga “A compra de hoje de 18,50 pode nomear como café da manhã”. O nome aparece em Gastos de hoje e em Cartão. Se houver dúvida, você escolhe a compra. Para simular, comece com “Teste”.</small>'+
@@ -206,6 +233,70 @@ const LastroWA=(()=>{
    btn.onclick=()=>mudar(x.id,btn.dataset.wa,btn.dataset.wa==='corrigir'?btn.closest('article').querySelector('textarea').value:x.opcoes?.[Number(btn.dataset.pos)])
   })
  }
- return {nome,iniciar,desenhar,painel,consultar,atualizar,valido,key}
+ const instrucoesMuse='Crie para mim um conector personalizado privado chamado Lastro. Consulte a documentação em https://lastro-whatsapp-teste-gv32.vercel.app/api/muse e use exclusivamente esse endereço HTTPS. Gere 32 bytes aleatórios seguros e guarde a chave apenas no cofre de credenciais do conector, em 64 caracteres hexadecimais minúsculos. Nunca exiba essa chave na conversa, no código ou nos registros. Se não houver cofre ou geração segura, pare e me avise. Use a chave como Bearer e execute somente a ação teste com dados fictícios. Responda com o codigoPublico iniciado por LS- e aguarde minha autorização. Depois de vinculado, só envie pedidos explícitos para nomear ou categorizar compras. Use apenas os campos solicitados, nome, categoria ou ambos. Se houver ambiguidade, pergunte antes. Não consulte nem solicite dados bancários.'
+ async function muse(){
+  lsDialog('Muse','<div id="ls-muse"><p role="status">Conferindo o vínculo deste iPhone…</p></div>')
+  ls('ls-dialog').scrollTop=0
+  const el=ls('ls-muse')
+  const atual=()=>ls('ls-muse')===el
+  let device
+  function tela(cfg,aviso=''){
+   if(!atual())return
+   const ativo=cfg?.ativo===true
+   const exemplo=lsExample
+   const pronto=device&&cfg&&lsOfConfig()?.enabled
+   const fluxo='<div class="muse-exemplo"><span>Exemplo de pedido</span><p>“Ontem comprei gás por 160 reais. Coloque em moradia.”</p><div><b>Gás</b><b>R$ 160,00</b></div><span>Ontem · Moradia</span></div>'
+   const info='<p>O Muse pode enviar nomes e categorias. Só o iPhone confere os cartões. Se houver mais de uma compra possível, você escolhe.</p>'
+   const instrucoes='<p>1. Copie as instruções e envie na conversa com o Muse. Ele fará um teste fictício.</p>'+
+    '<button class="ls-action" id="muse-copiar">Copiar instruções</button>'+
+    '<textarea aria-label="Instruções para o Muse" readonly hidden>'+esc(instrucoesMuse)+'</textarea>'+
+    '<p>2. Cole neste iPhone apenas o código público que o Muse devolver. Ele começa com LS-.</p>'
+   const form='<form id="muse-vinculo"><label>Código público do Muse<input id="muse-codigo" required type="text" placeholder="LS-…" maxlength="35" autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false"></label>'+
+    '<button class="ls-action" type="submit">Autorizar por 30 dias</button></form>'
+   const nota='<p class="muse-nota">O Muse recebe o que você escrever na conversa. O Lastro não envia extratos, saldos ou credenciais ao Muse. Os pedidos expiram em 72 horas.</p>'
+   el.innerHTML=(ativo?'<div class="muse-selo">Conectado até '+esc(new Date(cfg.expira).toLocaleDateString('pt-BR'))+' · …'+esc(cfg.final)+'</div>':
+    exemplo?'<div class="muse-selo">Demonstração · sem conexão</div>':'')+info+
+    (ativo?'<p>'+(pausado()||!lsOfConfig()?.enabled?'A conferência está pausada neste iPhone.':'A próxima sincronização dos cartões vai conferir os pedidos.')+'</p>'+
+     '<button id="muse-pedidos" class="ls-action">Ver pedidos e desfazer</button>'+fluxo+
+     '<details><summary>Desconectar Muse</summary><p>Isso bloqueia novos pedidos e descarta os que ainda não chegaram ao iPhone. Os já recebidos continuam no histórico local.</p><button id="muse-revogar" class="ls-link">Confirmar desconexão</button></details>':
+     exemplo?fluxo+'<p>Para autorizar o Muse, use o Lastro pelo ícone do iPhone vinculado ao Open Finance.</p>':
+     pronto?instrucoes+form+'<details><summary>Ver exemplo</summary>'+fluxo+'</details>':
+     '<p>Abra pelo ícone do iPhone vinculado e confira se o Open Finance está ativo.</p><button class="ls-link" id="muse-repetir">Conferir vínculo de novo</button>')+
+    '<p id="muse-aviso" role="status">'+esc(aviso)+'</p>'+nota
+   const msg=ls('muse-aviso')
+   if(ls('muse-repetir'))ls('muse-repetir').onclick=muse
+   if(ls('muse-pedidos'))ls('muse-pedidos').onclick=painel
+   if(ls('muse-copiar'))ls('muse-copiar').onclick=async e=>{
+    const btn=e.currentTarget
+    try{await navigator.clipboard.writeText(instrucoesMuse);btn.textContent='Instruções copiadas'}
+    catch{const campo=el.querySelector('textarea');campo.hidden=false;campo.select();btn.textContent='Selecione e copie o texto abaixo'}
+   }
+   async function alterar(botao,acao,ids){
+    botao.disabled=true;msg.textContent='Aguarde…'
+    try{
+     const result=await chamada(device,acao,ids)
+     if(result.ativo!==(acao==='muse-ativar'))throw Error()
+     tela(result,result.ativo?'Vínculo autorizado.':'Muse desconectado.')
+     if(atual())ls('ls-dialog').scrollTop=0
+    }catch{botao.disabled=false;msg.textContent='Não consegui confirmar a alteração. Reabra Muse para conferir o vínculo.'}
+   }
+   if(ls('muse-revogar'))ls('muse-revogar').onclick=e=>alterar(e.currentTarget,'muse-revogar',[])
+   if(ls('muse-vinculo'))ls('muse-vinculo').onsubmit=e=>{
+    e.preventDefault()
+    const codigo=ls('muse-codigo').value.trim()
+    if(!/^LS-[a-f0-9]{32}$/.test(codigo)){msg.textContent='Cole apenas o código público LS- seguido de 32 caracteres.';return}
+    alterar(e.currentTarget.querySelector('button'),'muse-ativar',[codigo])
+   }
+  }
+  if(!lsHosted||lsExample)return tela()
+  try{
+   device=await lsDevice()
+   if(!device||!atual())return tela()
+   const cfg=await chamada(device,'muse-status')
+   if(typeof cfg.ativo!=='boolean')throw Error()
+   tela(cfg)
+  }catch{tela(null,'Não consegui verificar este iPhone. Confira a internet e tente novamente.')}
+ }
+ return {muse,projetar,preferirCategoria,nome,iniciar,desenhar,painel,consultar,atualizar,valido,key}
 })()
 if(typeof module!=='undefined')module.exports=LastroWA
