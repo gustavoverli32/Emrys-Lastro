@@ -233,7 +233,31 @@ const LastroWA=(()=>{
    btn.onclick=()=>mudar(x.id,btn.dataset.wa,btn.dataset.wa==='corrigir'?btn.closest('article').querySelector('textarea').value:x.opcoes?.[Number(btn.dataset.pos)])
   })
  }
- const instrucoesMuse='Crie para mim um conector personalizado privado chamado Lastro. Consulte a documentação em https://lastro-whatsapp-teste-gv32.vercel.app/api/muse e use exclusivamente esse endereço HTTPS. Gere 32 bytes aleatórios seguros e guarde a chave apenas no cofre de credenciais do conector, em 64 caracteres hexadecimais minúsculos. Nunca exiba essa chave na conversa, no código ou nos registros. Se não houver cofre ou geração segura, pare e me avise. Use a chave como Bearer e execute somente a ação teste com dados fictícios. Responda com o codigoPublico iniciado por LS- e aguarde minha autorização. Depois de vinculado, só envie pedidos explícitos para nomear ou categorizar compras. Use apenas os campos solicitados, nome, categoria ou ambos. Se houver ambiguidade, pergunte antes. Não consulte nem solicite dados bancários.'
+ const instrucoesMuse='Use o conector personalizado privado Lastro que já criamos ou, se ainda não existir, crie um. A documentação está em https://lastro-whatsapp-teste-gv32.vercel.app/api/muse. Use só esse endereço HTTPS, sem redirecionamentos. O Lastro vai gerar a credencial aleatória no meu iPhone. Confirme se o campo do formulário seguro do conector recebe somente a chave, sem o prefixo Bearer. Se não existir um campo seguro, pare. Não peça a chave no chat, não a exiba nem a registre. Configure o cofre para aplicar a chave como Bearer no cabeçalho Authorization. Após conectar, faça só a ação teste com dados fictícios, devolva o codigoPublico iniciado por LS- e aguarde minha autorização. Depois, envie apenas pedidos explícitos para nomear ou categorizar compras. Pergunte em caso de dúvida. Não consulte nem solicite dados bancários.'
+ // Só a impressão pública fica no iPhone entre as trocas de app.
+ const pendenciaMuse='lastro-muse-vinculo-v1'
+ function esperadoMuse(device){
+  try{
+   const r=JSON.parse(localStorage.getItem(pendenciaMuse)||'null')
+   if(r&&r.aparelho===device.pub&&r.ate>Date.now()&&/^LS-[a-f0-9]{32}$/.test(r.codigo))return r.codigo
+   if(r)localStorage.removeItem(pendenciaMuse)
+  }catch{}
+  return ''
+ }
+ async function copiarChaveMuse(device){
+  if(!lsHosted||lsExample||!window.isSecureContext||!crypto.subtle||!navigator.clipboard?.writeText)throw Error()
+  const bytes=crypto.getRandomValues(new Uint8Array(32))
+  const chave=lsHex(bytes)
+  bytes.fill(0)
+  // No Safari, iniciar a gravação durante o toque, antes de qualquer await.
+  const [,hash]=await Promise.all([
+   navigator.clipboard.writeText(chave),
+   crypto.subtle.digest('SHA-256',new TextEncoder().encode(chave))
+  ])
+  const codigo='LS-'+lsHex(hash).slice(0,32)
+  localStorage.setItem(pendenciaMuse,JSON.stringify({codigo,aparelho:device.pub,ate:Date.now()+1800000}))
+  if(esperadoMuse(device)!==codigo)throw Error()
+ }
  async function muse(){
   lsDialog('Muse','<div id="ls-muse"><p role="status">Conferindo o vínculo deste iPhone…</p></div>')
   ls('ls-dialog').scrollTop=0
@@ -247,12 +271,19 @@ const LastroWA=(()=>{
    const pronto=device&&cfg&&lsOfConfig()?.enabled
    const fluxo='<div class="muse-exemplo"><span>Exemplo de pedido</span><p>“Ontem comprei gás por 160 reais. Coloque em moradia.”</p><div><b>Gás</b><b>R$ 160,00</b></div><span>Ontem · Moradia</span></div>'
    const info='<p>O Muse pode enviar nomes e categorias. Só o iPhone confere os cartões. Se houver mais de uma compra possível, você escolhe.</p>'
-   const instrucoes='<p>1. Copie as instruções e envie na conversa com o Muse. Ele fará um teste fictício.</p>'+
-    '<button class="ls-action" id="muse-copiar">Copiar instruções</button>'+
-    '<textarea aria-label="Instruções para o Muse" readonly hidden>'+esc(instrucoesMuse)+'</textarea>'+
-    '<p>2. Cole neste iPhone apenas o código público que o Muse devolver. Ele começa com LS-.</p>'
-   const form='<form id="muse-vinculo"><label>Código público do Muse<input id="muse-codigo" required type="text" placeholder="LS-…" maxlength="35" autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false"></label>'+
-    '<button class="ls-action" type="submit">Autorizar por 30 dias</button></form>'
+   const pendente=pronto&&!ativo&&esperadoMuse(device)
+   const instrucoes='<details class="muse-etapa" '+(pendente?'':'open')+'><summary>1. Preparar o conector</summary>'+
+    '<p>Envie as instruções ao Muse para criar ou ajustar o conector Lastro. Confirme que há um campo de credencial no formulário.</p>'+
+    '<button class="ls-link" id="muse-copiar">Copiar instruções</button>'+
+    '<textarea aria-label="Instruções para o Muse" readonly hidden>'+esc(instrucoesMuse)+'</textarea></details>'+
+    '<div class="muse-etapa"><b>2. Adicionar a chave no Muse</b>'+
+    '<p>Confira o site no formulário do conector Lastro.</p><code>'+host+'</code>'+
+    '<p>Cole a chave só no campo de credencial, sem “Bearer”. Toque em Conectar. Nunca cole a chave na conversa.</p>'+
+    '<button class="ls-action" id="muse-gerar" type="button">Gerar e copiar chave</button>'+
+    '<p id="muse-copia" role="status"></p></div>'
+   const form='<form class="muse-etapa" id="muse-vinculo"><b>3. Confirmar no Lastro</b>'+
+    '<label>Código público devolvido pelo Muse<input id="muse-codigo" required type="text" placeholder="LS-…" maxlength="35" autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false"></label>'+
+    '<button class="ls-action" type="submit" disabled>Autorizar por 30 dias</button></form>'
    const nota='<p class="muse-nota">O Muse recebe o que você escrever na conversa. O Lastro não envia extratos, saldos ou credenciais ao Muse. Os pedidos expiram em 72 horas.</p>'
    el.innerHTML=(ativo?'<div class="muse-selo">Conectado até '+esc(new Date(cfg.expira).toLocaleDateString('pt-BR'))+' · …'+esc(cfg.final)+'</div>':
     exemplo?'<div class="muse-selo">Demonstração · sem conexão</div>':'')+info+
@@ -276,16 +307,55 @@ const LastroWA=(()=>{
     try{
      const result=await chamada(device,acao,ids)
      if(result.ativo!==(acao==='muse-ativar'))throw Error()
+     if(result.ativo){try{localStorage.removeItem(pendenciaMuse)}catch{}}
      tela(result,result.ativo?'Vínculo autorizado.':'Muse desconectado.')
      if(atual())ls('ls-dialog').scrollTop=0
     }catch{botao.disabled=false;msg.textContent='Não consegui confirmar a alteração. Reabra Muse para conferir o vínculo.'}
    }
    if(ls('muse-revogar'))ls('muse-revogar').onclick=e=>alterar(e.currentTarget,'muse-revogar',[])
-   if(ls('muse-vinculo'))ls('muse-vinculo').onsubmit=e=>{
-    e.preventDefault()
-    const codigo=ls('muse-codigo').value.trim()
-    if(!/^LS-[a-f0-9]{32}$/.test(codigo)){msg.textContent='Cole apenas o código público LS- seguido de 32 caracteres.';return}
-    alterar(e.currentTarget.querySelector('button'),'muse-ativar',[codigo])
+   if(ls('muse-gerar')){
+    const gerar=ls('muse-gerar'),copiar=ls('muse-copiar'),campo=ls('muse-codigo')
+    const autorizar=ls('muse-vinculo').querySelector('button'),aviso=ls('muse-copia')
+    const informar=texto=>{
+     gerar.textContent='Gerar outra chave'
+     gerar.className='ls-link'
+     aviso.textContent=texto
+    }
+    if(pendente)informar('Chave já gerada. Use o código público do teste em até 30 minutos. Gerar outra chave invalida o código anterior.')
+    gerar.onclick=async()=>{
+     if(esperadoMuse(device)&&!window.confirm('Substituir a chave pendente? Você precisará colar a nova chave no formulário do Muse.'))return
+     gerar.disabled=true;copiar.disabled=true;autorizar.disabled=true;campo.value=''
+     aviso.textContent='';msg.textContent=''
+     try{
+      await copiarChaveMuse(device)
+      informar('Chave copiada. Cole no formulário do Muse agora. Depois, copie o código LS- do teste para substituir a chave na área de transferência.')
+      el.querySelector('details').open=false
+     }catch{aviso.textContent='Não foi possível concluir a cópia. Confira a permissão de copiar no iPhone e tente de novo. Não cole nada ainda.'}
+     finally{gerar.disabled=false;copiar.disabled=false}
+    }
+    const conferir=()=>{
+     const codigo=campo.value.trim(),esperado=esperadoMuse(device)
+     autorizar.disabled=true
+     if(!esperado){msg.textContent='Gere a chave neste iPhone antes de validar o código. O prazo é de 30 minutos.';return false}
+     if(!/^LS-[a-f0-9]{32}$/.test(codigo)){msg.textContent='Use o código público LS- do teste, com 32 caracteres depois do hífen.';return false}
+     if(codigo!==esperado){msg.textContent='O código não corresponde à última chave. Confira o conector e repita o teste no Muse.';return false}
+     msg.textContent='Código conferido neste iPhone.'
+     autorizar.disabled=false
+     return true
+    }
+    campo.onpaste=e=>{
+     const valor=e.clipboardData?.getData('text/plain')?.trim()||''
+     e.preventDefault()
+     campo.value=/^LS-[a-f0-9]{32}$/.test(valor)?valor:''
+     conferir()
+    }
+    campo.oninput=conferir
+    ls('muse-vinculo').onsubmit=e=>{
+     e.preventDefault()
+     if(autorizar.disabled||!conferir())return
+     gerar.disabled=true;campo.disabled=true
+     alterar(autorizar,'muse-ativar',[campo.value.trim()]).finally(()=>{gerar.disabled=false;campo.disabled=false})
+    }
    }
   }
   if(!lsHosted||lsExample)return tela()

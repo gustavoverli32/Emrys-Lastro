@@ -328,3 +328,14 @@ body .item-sub{color:#a6b8b4}
 #ls-muse #muse-revogar,#ls-muse #muse-aviso{color:#ffbb99}
 #ls-muse #muse-aviso:empty{display:none}
 @media(max-width:929px){body .nav .ls-extra-nav{display:none}}
+
+#ls-muse .muse-etapa{border-top:1px solid var(--border-color);padding-top:14px;margin-top:14px;font-size:15px}
+#ls-muse .muse-etapa summary{margin:0;font-weight:700}
+#ls-muse .muse-etapa p{margin:8px 0 11px}
+#ls-muse .muse-etapa .ls-link{border-radius:12px;background:#77ebba12;text-align:center}
+#ls-muse .muse-etapa code{display:block;color:var(--text-primary);font-size:13px;overflow-wrap:anywhere}
+#ls-muse .muse-etapa #muse-copia{color:var(--emerald)}
+#ls-muse #muse-copia:empty{display:none}
+#ls-muse #muse-codigo{width:100%;box-sizing:border-box}
+#ls-muse #muse-vinculo button:not(:disabled) {box-shadow:0 0 0 1px #77ebba55}
+#ls-muse #muse-vinculo:has(button:not(:disabled)) ~ #muse-aviso{color:var(--emerald)}
