@@ -950,7 +950,7 @@
   .menu-item.danger { color: var(--rose); border-color: var(--rose-border); background: var(--rose-glow); }
   .menu-sub { font-size: 10.5px; color: var(--text-muted); margin: -6px 0 10px; }
 </style>
-<link href="lastro.css?v=20" rel="stylesheet" />
+<link href="lastro.css?v=21" rel="stylesheet" />
 </head>
 <body>
 <div class="app">
@@ -1509,7 +1509,7 @@
 </div>
 
 
-<dialog id="ls-dialog"></dialog><script src="finance-utils.js"></script><script src="lastro-model.js?v=20"></script><script src="lastro-agente.js?v=20"></script><script src="lastro-whatsapp.js?v=20"></script><script src="lastro.js?v=20"></script>
+<dialog id="ls-dialog"></dialog><script src="finance-utils.js"></script><script src="lastro-model.js?v=21"></script><script src="lastro-agente.js?v=21"></script><script src="lastro-whatsapp.js?v=21"></script><script src="lastro.js?v=21"></script>
 <script>
 /* ── ESTADO & CONSTANTES DA APLICAÇÃO ── */
 const MN=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
@@ -2331,16 +2331,17 @@ function renderCartao() {
         const sub = [
           r.t.banco ? "Open Finance" : "",r.t.parcelaBanco ? esc(r.t.parcelaBanco) : "",r.t.estimada ? "Ciclo estimado" : "",
           `${dt[2]}/${dt[1]}`,
+          r.t.banco ? esc(CAT_NAMES[r.t.cat]||'Outros') : '',
           r.t.local ? esc(r.t.local) : '',
           r.t.quem && r.t.quem !== 'Eu' ? esc(r.t.quem) : '',
           c && ccFilter === 'todos' ? esc(c.nome) : ''
         ].filter(Boolean).join(' · ');
         return `<div class="item-card">
           <div class="item-dot" style="background:${CAT_DOT[r.t.cat] || CAT_DOT.outros}; color:${CAT_DOT[r.t.cat] || CAT_DOT.outros}"></div>
-          <div class="item-body">
-            <div class="item-name">${esc(LastroWA.nome(r.t))}</div>
-            <div class="item-sub">${sub}</div>
-          </div>
+          ${r.t.banco ? `<button class="item-body ls-purchase-open" type="button" data-compra="${esc(r.t.id)}" onclick="openCcSheet(this.dataset.compra)">` : '<div class="item-body">'}
+            <span class="item-name">${esc(LastroWA.nome(r.t))}</span>
+            <span class="item-sub">${sub}</span>
+          ${r.t.banco ? '</button>' : '</div>'}
           ${r.p.total > 1 ? `<span class="cc-parc-badge">${r.p.num}/${r.p.total}</span>` : ''}
           <div class="cc-val-stack">
             <span class="item-val r">${fmt(r.p.valor)}</span>

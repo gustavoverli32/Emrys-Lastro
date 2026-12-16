@@ -168,7 +168,10 @@
     }
     continue
    }
-   entries.push({id,cardId:'of-'+r.card,nome:r.name,valor:amount/100,data:r.date,...cycle,cat:old?.cat||labels[r.cat]||'outros',local:r.pending?'Pendente no banco':'',parcelas:1,parcelaBanco:r.installment,quem:'Eu',banco:true})
+   // Uma correção local só pertence à mesma compra, mesmo que o banco reutilize o ID.
+   const mesma=old&&old.cardId==='of-'+r.card&&old.data===r.date&&cents(old.valor)===amount
+   const preferencia=mesma&&old.catManual?{catManual:old.catManual}:{}
+   entries.push({id,cardId:'of-'+r.card,nome:r.name,valor:amount/100,data:r.date,...cycle,...preferencia,cat:old?.cat||labels[r.cat]||'outros',local:r.pending?'Pendente no banco':'',parcelas:1,parcelaBanco:r.installment,quem:'Eu',banco:true})
   }
   // A janela de consulta do banco pode mudar. Mantenha compras antigas confirmadas.
   if(preserveHistory){
@@ -259,4 +262,3 @@
  if(typeof module!=='undefined')module.exports=api
  g.Lastro=api
 })(globalThis)
-

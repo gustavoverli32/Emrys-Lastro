@@ -148,6 +148,31 @@
     const nome = filtro.replace(/^itau /,'')
     return nome.startsWith('final ') ? c.last === nome.slice(6) : termos.includes(nome)
   }
+  // A descrição confirmada é mais específica que a razão social de quem recebeu.
+  // Uma sugestão não ocupa o campo de categoria explícita de um pedido.
+  const regrasCategoria = [
+    ['moradia', /\b(?:gas|glp|botijao|aluguel|condominio|conta de (?:agua|luz|energia)|energia eletrica|material de construcao|encanador|eletricista)\b/],
+    ['transporte', /\b(?:gasolina|etanol|diesel|combustivel|gnv|abastecimento|uber|taxi|onibus|metro|pedagio|estacionamento|passagem de (?:trem|aviao)|seguro (?:do |de )?carro|oficina mecanica)\b/],
+    ['mercado', /\b(?:supermercado|mercado(?! livre| pago)|hipermercado|hortifruti|sacolao|acougue|feira livre|mercearia)\b/],
+    ['alimentacao', /\b(?:almoco|jantar|cafe|padaria|pao|ifood|restaurante|refeicao|lanchonete|lanche|pizza|pizzaria|hamburguer|sorvete|sushi|marmita|churrasco)\b/],
+    ['saude', /\b(?:farmacia|drogaria|remedios?|medicamentos?|consulta medica|dentista|medico|hospital|exames?|plano de saude|fisioterapia)\b/],
+    ['educacao', /\b(?:escola|faculdade|universidade|curso|mensalidade escolar|material escolar|livros?|aulas?)\b/],
+    ['lazer', /\b(?:cinema|teatro|show|ingressos?|netflix|spotify|streaming|parque de diversoes|barzinho|videogame)\b/],
+    ['servicos', /\b(?:internet|telefonia|plano de celular|corte de cabelo|cabeleireiro|barbearia|manicure|lavanderia|diarista)\b/],
+    ['compras', /\b(?:roupas?|camisas?|camisetas?|calcas?|sapatos?|tenis|calcados?|racao|pet shop|brinquedos?|presentes?|mercado livre|eletronicos?|eletrodomesticos?)\b/]
+  ]
+  function categoriaDaDescricao(descricao){
+    if(typeof descricao!=='string'||!descricao.trim())return ''
+    const texto=simples(descricao).replace(/\buber eats\b/g,'ifood')
+      .replace(/\bgas (?:natural veicular|veicular|do carro)\b/g,'gnv')
+    let categoria=''
+    for(const [chave,termos] of regrasCategoria){
+      if(!termos.test(texto))continue
+      if(categoria)return ''
+      categoria=chave
+    }
+    return categoria
+  }
   const igual = (t, a) => t.banco === true && t.id === a.id && t.cardId === a.cartao &&
     t.data === a.dia && Math.round(t.valor * 100) === a.centavos
   // Projeção para exibição. Não gravar o nome escolhido em t.nome, usado em Lastro.merge.
@@ -201,7 +226,7 @@
     const {pedido}=interpretar(simulacao?texto.replace(inicio,''):texto,quando)
     return pedido?{estado:simulacao?'teste':'aguardando',pedido}:{estado:'esclarecer',simulacao}
   }
-  const api = {interpretar, decodificar, conferir, nomeExibido, corresponde}
+  const api = {interpretar, decodificar, conferir, nomeExibido, corresponde, categoriaDaDescricao}
   if (typeof module !== 'undefined') module.exports = api
   else root.AgenteLastro = api
 })(globalThis)

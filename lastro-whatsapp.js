@@ -28,11 +28,15 @@ const LastroWA=(()=>{
  function combinar(m,a){
   const b=m.get(a.id)
   if(!b||b.cartao!==a.cartao||b.dia!==a.dia||b.centavos!==a.centavos){m.set(a.id,a);return}
-  m.set(a.id,{...a,nome:a.nome||b.nome,categoria:a.categoria||b.categoria})
+  m.set(a.id,{...b,...a,nome:a.nome||b.nome,categoria:a.categoria||b.categoria})
  }
  function nomes(v){
   const m=new Map()
-  for(const x of v)if(x.estado==='nomeada'&&x.apelido)combinar(m,x.apelido)
+  for(const x of v)if(x.estado==='nomeada'&&x.apelido){
+   const fonte=x.tipo==='muse'?'Muse':'WhatsApp'
+   combinar(m,{...x.apelido,...(x.apelido.nome?{fonteNome:fonte}:{}),...(x.apelido.categoria?{fonteCategoria:fonte}:{})})
+  }
+  for(const a of m.values())a.sugerida=AgenteLastro.categoriaDaDescricao(a.nome)
   return m
  }
  function atualizar(anteriores,recebidos,banco,linhas,agora){
@@ -89,16 +93,18 @@ const LastroWA=(()=>{
   itens=v;mapa=nomes(v)
  }
  const nome=t=>AgenteLastro.nomeExibido(t,mapa)
- function projetar(t){
-  const a=mapa.get(t.id)
-  return a?.categoria&&AgenteLastro.corresponde(t,a)?{...t,cat:a.categoria}:t
+ function detalhes(t){
+  const vinculo=mapa.get(t.id)
+  const a=vinculo&&AgenteLastro.corresponde(t,vinculo)?vinculo:null
+  const manual=t.banco&&(categorias.includes(t.catManual)||t.catManual==='cartao')?t.catManual:''
+  const automatica=a?.categoria||a?.sugerida||t.cat||'outros'
+  return {descricao:a?.nome||'',fonte:a?.fonteNome||'',fonteCategoria:a?.fonteCategoria||'',
+   sugerida:!!a?.sugerida&&!a?.categoria,manual,automatica,cat:manual||automatica}
  }
- function preferirCategoria(t){
-  if(!mapa.get(t.id)?.categoria)return
-  salvar(itens.map(x=>{
-   if(x.apelido?.id!==t.id||!x.apelido.categoria)return x
-   return x.apelido.nome?{...x,apelido:{...x.apelido,categoria:undefined}}:{...x,estado:'desfeita',apelido:undefined}
-  }))
+ function projetar(t){
+  if(!t.banco)return t
+  const {cat}=detalhes(t)
+  return cat===t.cat?t:{...t,cat}
  }
  const pausado=()=>lastroStore.getItem(pausa)==='1'
  async function chamada(device,acao,ids=[]){
@@ -482,6 +488,6 @@ const LastroWA=(()=>{
    tela(cfg)
   }catch{tela(null,'Não consegui verificar este iPhone. Confira a internet e tente novamente.')}
  }
- return {automatico,interromper,muse,projetar,preferirCategoria,nome,iniciar,desenhar,painel,consultar,atualizar,valido,key}
+ return {automatico,interromper,muse,projetar,detalhes,nome,iniciar,desenhar,painel,consultar,atualizar,valido,key}
 })()
 if(typeof module!=='undefined')module.exports=LastroWA

@@ -375,6 +375,7 @@ function lsRenderSpending(){
 }
 function lsRender(){
  LastroWA.desenhar()
+ lsRefreshBankDetail()
  const k=ck(),rows=ccMonth(k,'todos')
  if(ccFilter!=='todos')lsSelected=ccFilter
  let idx=cards.findIndex(c=>c.id===lsSelected)
@@ -616,10 +617,87 @@ function lsBreakdown(i){
 
 
 function lsBankCategory(id){
- const row=ctx.find(t=>t.id===id)
- const cycle=row.vencimentoFatura?'Vencimento em '+row.vencimentoFatura.split('-').reverse().join('/'):row.mesFatura?(row.estimada?'Fatura estimada pelo Lastro para ':'Fatura prevista para ')+row.mesFatura.split('-').reverse().join('/'):'Sem vencimento informado'
- lsDialog('Compra sincronizada','<p>'+esc(LastroWA.nome(row))+' · '+fmt(row.valor)+(LastroWA.nome(row)!==row.nome||LastroWA.projetar(row)!==row?'<br>Nome no banco · '+esc(row.nome)+'<br><button class="ls-link" onclick="LastroWA.painel()">Ver pedido de identificação</button>':'')+'</p><p>Lançamento em '+esc(row.data.split('-').reverse().join('/'))+'<br>'+esc(cycle)+'</p><label>Categoria<select id="ls-bankcat">'+CATS.map(k=>'<option value="'+k+'" '+(LastroWA.projetar(row).cat===k?'selected':'')+'>'+CAT_NAMES[k]+'</option>').join('')+'</select></label><p>Data e valor vêm da Pluggy. A categoria escolhida fica neste dispositivo.</p><button id="ls-category" class="ls-action">Salvar categoria</button>')
- ls('ls-category').onclick=()=>{LastroWA.preferirCategoria(row);row.cat=ls('ls-bankcat').value;saveCtx();lsClose();render()}
+ const row=ctx.find(t=>t.id===id&&t.banco)
+ if(!row)return
+ lsDialog('Compra sincronizada',
+  '<section id="ls-bank-detail">'+
+   '<div class="ls-purchase" aria-live="polite">'+
+    '<div class="ls-between"><span id="ls-description-label"></span><span id="ls-description-source"></span></div>'+
+    '<strong id="ls-description"></strong><b id="ls-purchase-value"></b>'+
+    '<div id="ls-original"><span>Nome no banco</span><div id="ls-merchant"></div></div>'+
+   '</div>'+
+   '<dl class="ls-purchase-info"><div><dt>Lançamento</dt><dd id="ls-purchase-date"></dd></div>'+
+   '<div><dt id="ls-bill-label"></dt><dd id="ls-purchase-cycle"></dd></div></dl>'+
+   '<div class="ls-between"><label for="ls-bankcat">Categoria</label><span id="ls-cat-source"></span></div>'+
+   '<div class="ls-category-choice"><i aria-hidden="true"></i><select id="ls-bankcat">'+
+    CATS.map(k=>'<option value="'+k+'">'+esc(CAT_NAMES[k])+'</option>').join('')+
+   '</select></div>'+
+   '<button type="button" id="ls-bank-reset" class="ls-link" hidden></button>'+
+   '<button type="button" id="ls-category" class="ls-action">Salvar categoria</button>'+
+   '<button type="button" id="ls-bank-order" class="ls-link" hidden>Ver pedido de identificação</button>'+
+   '<p id="ls-bank-warning" role="status"></p></section>')
+ const painel=ls('ls-bank-detail'),seletor=ls('ls-bankcat')
+ painel.dataset.compra=id
+ seletor.onchange=()=>{
+  painel.dataset.escolha='manual'
+  lsRefreshBankDetail()
+ }
+ ls('ls-bank-reset').onclick=()=>{
+  painel.dataset.escolha='automatica'
+  lsRefreshBankDetail()
+ }
+ ls('ls-bank-order').onclick=()=>LastroWA.painel()
+ ls('ls-category').onclick=()=>{
+  const atual=ctx.find(t=>t.id===id&&t.banco)
+  if(!atual||!CATS.includes(seletor.value))return
+  if(!painel.dataset.escolha)return lsClose()
+  const antes=atual.catManual
+  if(painel.dataset.escolha==='automatica')delete atual.catManual
+  else atual.catManual=seletor.value
+  try{saveCtx()}catch{
+   if(antes)atual.catManual=antes
+   else delete atual.catManual
+   ls('ls-bank-warning').textContent='Não foi possível salvar. Tente de novo.'
+   return
+  }
+  lsClose()
+  render()
+ }
+ lsRefreshBankDetail()
+ ls('ls-dialog').scrollTop=0
+}
+// A identificação pode chegar com o detalhe aberto. Preservar uma edição em curso.
+function lsRefreshBankDetail(){
+ const painel=ls('ls-bank-detail')
+ if(!painel)return
+ const row=ctx.find(t=>t.id===painel.dataset.compra&&t.banco)
+ if(!row){lsClose();lsWarn('Essa compra não está mais disponível na leitura atual.');return}
+ const detalhe=LastroWA.detalhes(row)
+ const data=s=>s.split('-').reverse().join('/')
+ const descritivo=!!detalhe.descricao
+ ls('ls-description-label').textContent=descritivo?'Descrição':'Nome no banco'
+ ls('ls-description-source').textContent=detalhe.fonte
+ ls('ls-description').textContent=detalhe.descricao||row.nome
+ ls('ls-purchase-value').textContent=fmt(row.valor)
+ ls('ls-original').hidden=!descritivo
+ ls('ls-merchant').textContent=descritivo?row.nome:''
+ ls('ls-purchase-date').textContent=data(row.data)
+ ls('ls-bill-label').textContent=row.vencimentoFatura?'Vencimento':row.estimada?'Fatura estimada':'Fatura prevista'
+ const ciclo=row.vencimentoFatura||row.mesFatura
+ ls('ls-purchase-cycle').textContent=ciclo?data(ciclo):'A confirmar'
+ const selecao=ls('ls-bankcat'),escolha=painel.dataset.escolha
+ const manual=escolha==='manual'||(!escolha&&!!detalhe.manual)
+ if(escolha!=='manual'){
+  const categoria=manual?detalhe.manual:detalhe.automatica
+  selecao.value=CATS.includes(categoria)?categoria:'outros'
+ }
+ ls('ls-cat-source').textContent=manual?'Escolhida por você':detalhe.fonteCategoria||(detalhe.sugerida?'Pela descrição':'')
+ painel.style.setProperty('--cor-categoria',CAT_DOT[selecao.value]||CAT_DOT.outros)
+ const reset=ls('ls-bank-reset')
+ reset.hidden=!manual
+ reset.textContent='Voltar à categoria automática · '+(CAT_NAMES[detalhe.automatica]||'Outros')
+ ls('ls-category').textContent=escolha?'Salvar categoria':'Concluir'
+ ls('ls-bank-order').hidden=!(descritivo||detalhe.fonteCategoria)
 }
 async function lsApi(action,v={}){
  const response=await fetch('/api/'+action,{method:'POST',headers:{'Content-Type':'application/json','X-Lastro':lsSession},body:JSON.stringify(action==='connect-token'?v:{rev:lsRev,...v})})
@@ -782,7 +860,7 @@ function lsImportBank(bank,from,leitura){
 }
 function lsEdicaoAberta(){
  return !!document.querySelector('dialog[open]:not(#ls-dialog),.modal-overlay[style*="flex"]')||
-  !!ls('ls-dialog')?.open&&!ls('ls-wa-painel')&&!ls('ls-muse')
+  !!ls('ls-dialog')?.open&&!ls('ls-wa-painel')&&!ls('ls-muse')&&!ls('ls-bank-detail')
 }
 async function lsOfSync(automatic,from,buscandoPedidos=false){
  if(!lsHosted||lsBusy)return
@@ -925,6 +1003,6 @@ async function lsDisconnect(){
 
 function lsMore(){
  const actions=[['recorrentes','Recorrentes'],['financiamento','Financiamento'],['historico','Histórico']]
- lsDialog('Mais opções','<div class="ls-options">'+actions.map(([k,v])=>'<button data-page="'+k+'">'+v+' <b>→</b></button>').join('')+(lsHosted?'<button onclick="LastroWA.painel()">WhatsApp <b>→</b></button>':'')+((lsHosted||lsExample)?'<button id="ls-muse-open" onclick="LastroWA.muse()">Muse <b>→</b></button>':'')+'<button onclick="lsFinance()">Open Finance <b>↗</b></button><button onclick="lsClose();openSyncModal()">Backup e dados locais <b>→</b></button></div><small>Lastro · versão 20</small>')
+ lsDialog('Mais opções','<div class="ls-options">'+actions.map(([k,v])=>'<button data-page="'+k+'">'+v+' <b>→</b></button>').join('')+(lsHosted?'<button onclick="LastroWA.painel()">WhatsApp <b>→</b></button>':'')+((lsHosted||lsExample)?'<button id="ls-muse-open" onclick="LastroWA.muse()">Muse <b>→</b></button>':'')+'<button onclick="lsFinance()">Open Finance <b>↗</b></button><button onclick="lsClose();openSyncModal()">Backup e dados locais <b>→</b></button></div><small>Lastro · versão 21</small>')
  ls('ls-dialog').querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{lsClose();goTab(b.dataset.page)})
 }
