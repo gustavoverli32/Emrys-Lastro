@@ -80,6 +80,8 @@ function lsStart(){
  lsEye()
  LastroWA.iniciar()
  lsStartSpending()
+ lsStartMonths()
+ lsStartFolds()
  ls('ls-filter').innerHTML='<option value="">Todas as categorias</option>'+CATS.map(k=>'<option value="'+k+'">'+CAT_NAMES[k]+'</option>').join('')
  if(lsExample){
   const k=ck(),day=d=>k+'-'+String(Math.max(1,new Date().getDate()-14+d)).padStart(2,'0')
@@ -154,11 +156,69 @@ function lsFilter(){
  let n=0,sum=0
  ls('ccList').querySelectorAll('.item-card').forEach((el,i)=>{
   const r=rows[i]; if(!r)return
-  const match=(!cat||r.t.cat===cat)&&[LastroWA.nome(r.t),r.t.nome,r.t.local,r.t.quem,cardById(r.t.cardId)?.nome].join(' ').toLowerCase().includes(q)
+  const match=(!cat||(CATS.includes(r.t.cat)?r.t.cat:'outros')===cat)&&[LastroWA.nome(r.t),r.t.nome,r.t.local,r.t.quem,cardById(r.t.cardId)?.nome].join(' ').toLowerCase().includes(q)
   el.style.display=match?'':'none'
   if(match){n++;sum+=Lastro.cents(r.p.valor)}
  })
- ls('ls-found').textContent=q||cat?n+' resultado(s) · '+fmt(sum/100):''
+ ls('ccCatBox').querySelectorAll('[data-cat]').forEach(b=>b.setAttribute('aria-pressed',String(cat===b.dataset.cat)))
+ ls('ls-found').textContent=q||cat?lsCount(n,'resultado','resultados')+' · '+fmt(sum/100):''
+}
+// A análise usa o valor de cada parcela neste mês, independentemente do total informado pelo banco.
+function lsCardInsights(rows,hasBill){
+ const box=ls('ccCatBox')
+ const heading='<div class="ls-between"><h2 id="ls-card-insights">Gastos por categoria</h2><small>'+MN[cm].slice(0,3)+' '+cy+'</small></div>'
+ const charges=rows.filter(r=>Lastro.cents(r.p.valor)>0).sort((a,b)=>b.p.valor-a.p.valor)
+ if(!charges.length){
+  let last=''
+  for(const t of ctx){
+   if(ccFilter!=='todos'&&(t.cartaoConciliado||t.cardId)!==ccFilter)continue
+   for(const p of parcelasDe(t))if(p.valor>0&&p.key>last)last=p.key
+  }
+  const message=rows.length?'Só há créditos ou estornos neste período.':hasBill?'A fatura chegou sem compras detalhadas.':'Nenhuma compra neste mês.'
+  const [year,month]=last.split('-').map(Number)
+  box.innerHTML=heading+'<p>'+message+'</p>'+(last?
+   '<button class="ls-link" type="button">Ver compras de '+MN[month-1].toLowerCase()+' de '+year+' ›</button>':
+   '<button class="ls-link" type="button">＋ Registrar compra</button>')
+  box.querySelector('button').onclick=()=>last?chM((year-cy)*12+month-1-cm):openCcSheet()
+  return
+ }
+ const amounts=new Map()
+ let sum=0
+ for(const {t,p} of charges){
+  const cat=CATS.includes(t.cat)?t.cat:'outros',value=Lastro.cents(p.valor)
+  sum+=value
+  amounts.set(cat,(amounts.get(cat)||0)+value)
+ }
+ const groups=[...amounts].sort((a,b)=>b[1]-a[1]).map(([cat,value])=>({
+  cat,value,frac:value/sum,color:CAT_DOT[cat]
+ }))
+ const pct=g=>Math.round(g.frac*100)+'%'
+ const legend=groups.map(g=>'<button type="button" data-cat="'+g.cat+'" aria-controls="ccList" style="--tone:'+g.color+'">'+
+   '<i></i><span>'+esc(CAT_NAMES[g.cat])+'</span><small>'+pct(g)+'</small><b>'+fmt(g.value/100)+'</b></button>').join('')
+ const biggest=charges[0]
+ const name=r=>esc(LastroWA.nome(r.t))
+ const info=r=>esc(String(r.t.data||'').split('-').reverse().slice(0,2).join('/')+' · '+(CAT_NAMES[r.t.cat]||'Outros')+
+  (r.p.total>1?' · '+r.p.num+'/'+r.p.total:r.t.parcelaBanco?' · '+r.t.parcelaBanco:''))
+ const more=charges.slice(1,5).map((r,i)=>
+  '<button type="button" class="ls-row" data-rank="'+(i+1)+'"><i>'+(i+2)+'</i><span>'+name(r)+'<small>'+info(r)+'</small></span><b>'+fmt(r.p.valor)+'</b></button>').join('')
+ const credits=rows.reduce((n,r)=>n+Math.max(0,-Lastro.cents(r.p.valor)),0)
+ const expanded=box.querySelector('details')?.open
+ box.innerHTML=heading+
+  '<div class="ls-stats"><button type="button" data-rank="0"><small>Maior gasto ›</small><b>'+fmt(biggest.p.valor)+'</b><span>'+name(biggest)+'</span></button>'+
+  '<div><small>Média por compra</small><b>'+fmt(Math.round(sum/charges.length)/100)+'</b><span>'+lsCount(charges.length,'compra','compras')+'</span></div></div>'+
+  '<div class="ls-distribution"><div class="ls-ring" aria-hidden="true">'+donutSvg(groups,160,66,19)+
+  '<div><b>'+pct(groups[0])+'</b><small>'+esc(CAT_NAMES[groups[0].cat])+'</small></div></div>'+
+  '<div class="ls-legend">'+legend+'</div></div>'+
+  (credits?'<small>Compras de '+fmt(sum/100)+'. O gráfico exclui '+fmt(credits/100)+' em créditos e estornos.</small>':'')+
+  (more?'<details class="ls-fold" '+(expanded?'open':'')+'><summary>Mais compras por valor</summary>'+more+'</details>':'')
+ box.querySelectorAll('[data-rank]').forEach(b=>b.onclick=()=>openCcSheet(charges[Number(b.dataset.rank)].t.id))
+ box.querySelectorAll('[data-cat]').forEach(b=>b.onclick=()=>{
+  const filter=ls('ls-filter')
+  filter.value=filter.value===b.dataset.cat?'':b.dataset.cat
+  ls('ls-search').value=''
+  lsFilter()
+  ls('ls-purchases').scrollIntoView({block:'start'})
+ })
 }
 function lsCard(i){
  const c=cards[i]
@@ -328,22 +388,101 @@ function lsRender(){
   })
  }
  ls('ls-card').innerHTML=ls('ls-cc-detail').innerHTML=lsCard(idx)
- const series=Array.from({length:6},(_,j)=>{
-  const d=new Date(cy,cm+j-5,1),m=data[fk(d.getMonth(),d.getFullYear())]
-  return {label:MN[d.getMonth()].slice(0,3),v:m?Lastro.monthTotals(m).balance:null}
- })
- const hi=Math.max(0,...series.map(x=>x.v)),lo=Math.min(0,...series.map(x=>x.v))
- ls('ls-trend').innerHTML=lsHidden?'':series.map((s,i)=>{
-   const height=s.v==null?0:Math.round(Math.abs(s.v)/Math.max(hi,-lo,1)*100)
-   return '<button aria-label="'+s.label+' '+(s.v==null?'sem dados':fmt(s.v))+'" title="'+(s.v==null?'Sem dados':fmt(s.v))+'" onclick="lsMonth('+(i-5)+')"><span><i style="height:'+height+'%;background:'+(s.v<0?'#ff9b82':'#83f4c1')+'"></i></span>'+s.label+'</button>'
- }).join('')
+ lsDrawMonths()
  lsRenderSpending()
  const groups=Lastro.groups(gd().despesas,rows),pos=groups.filter(g=>g.val>0),total=pos.reduce((s,g)=>s+g.val,0)
  const segs=pos.map(g=>({...g,frac:g.val/total,color:CAT_DOT[g.cat]||CAT_DOT.outros}))
- ls('ls-categories').innerHTML='<h2>Gastos por categoria</h2>'+(segs.length?'<div class="ls-chart"><div>'+donutSvg(segs,146,60,20)+'<b>'+fmtS(total)+'</b></div><div>'+segs.map((g,i)=>'<button onclick="lsBreakdown('+i+')"><i style="background:'+g.color+'"></i>'+esc(CAT_NAMES[g.cat]||'Outros')+'<b>'+Math.round(g.frac*100)+'%</b></button>').join('')+'</div></div>'+(groups.some(g=>g.val<0)?'<p>O gráfico inclui apenas categorias com gastos líquidos positivos.</p>':''):'<p>Registre uma despesa para acompanhar seus gastos.</p>')
+ ls('ls-category-chart').innerHTML=(segs.length?'<div class="ls-chart"><div>'+donutSvg(segs,146,60,20)+'<b>'+fmtS(total)+'</b></div><div>'+segs.map((g,i)=>'<button onclick="lsBreakdown('+i+')"><i style="background:'+g.color+'"></i>'+esc(CAT_NAMES[g.cat]||'Outros')+'<b>'+Math.round(g.frac*100)+'%</b></button>').join('')+'</div></div>'+(groups.some(g=>g.val<0)?'<p>O gráfico inclui apenas categorias com gastos líquidos positivos.</p>':''):'<p>Registre uma despesa para acompanhar seus gastos.</p>')
  lsFilter()
 }
-function lsMonth(d){const date=new Date(cy,cm+d,1);cm=date.getMonth();cy=date.getFullYear();render()}
+// O mês no centro é sempre o selecionado. As colunas extras entram em cena durante o arrasto.
+function lsDrawMonths(){
+ const track=ls('ls-month-track')
+ const months=Array.from({length:15},(_,i)=>{
+  const step=i-7,d=new Date(cy,cm+step,1),m=d.getMonth(),year=d.getFullYear()
+  const entry=data[fk(m,year)]
+  return {step,m,year,value:entry?Lastro.monthTotals(entry).balance:null}
+ })
+ const scale=Math.max(1,...months.filter(x=>Math.abs(x.step)<=2).map(x=>Math.abs(x.value)))
+ const focused=track.contains(document.activeElement)
+ track.innerHTML=months.map(({step,m,year,value})=>{
+  const label=MN[m]+' de '+year+(lsHidden?'':value==null?' · Sem dados':' · '+fmt(value))
+  const height=lsHidden||!value?0:Math.min(100,Math.max(5,Math.round(Math.abs(value)/scale*100)))
+  const barColor=!lsHidden&&value<0?'var(--rose)':'var(--emerald)'
+  return '<button type="button" data-step="'+step+'" aria-pressed="'+(step===0)+'" '+
+   (Math.abs(step)>2?'aria-hidden="true" ':'')+'tabindex="'+(step===0?0:-1)+'" aria-label="'+label+'" title="'+label+'">'+
+   '<span><i style="height:'+height+'%;background:'+barColor+'"></i></span><b>'+MN[m].slice(0,3)+'</b></button>'
+ }).join('')
+ if(focused)track.querySelector('[aria-pressed=true]').focus({preventScroll:true})
+}
+function lsStartMonths(){
+ const area=ls('ls-months'),track=ls('ls-month-track')
+ let drag=null,ignoreClick=false,wheel=0,wheelEnd
+ const unit=()=>area.clientWidth/5
+ function select(step,dx=0){
+  track.style.removeProperty('--drag')
+  if(step)chM(step)
+  const remaining=dx+step*unit()
+  if(remaining&&track.animate&&!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches){
+   track.animate([{transform:'translateX(calc(-100% + '+remaining+'px))'},{transform:'translateX(-100%)'}],
+    {duration:180,easing:'ease-out'})
+  }
+ }
+ area.addEventListener('pointerdown',e=>{
+  if(e.button!==0||e.isPrimary===false)return
+  ignoreClick=false
+  drag={id:e.pointerId,x:e.clientX,y:e.clientY,dx:0}
+ })
+ area.addEventListener('pointermove',e=>{
+  if(!drag||e.pointerId!==drag.id)return
+  const x=e.clientX-drag.x,y=e.clientY-drag.y
+  if(!ignoreClick){
+   if(Math.max(Math.abs(x),Math.abs(y))<7)return
+   if(Math.abs(y)>Math.abs(x)){drag=null;return}
+   ignoreClick=true
+   area.setPointerCapture(e.pointerId)
+  }
+  drag.dx=Math.max(-area.clientWidth,Math.min(area.clientWidth,x))
+  track.style.setProperty('--drag',drag.dx+'px')
+ })
+ function finish(e){
+  if(!drag||drag.id!==e.pointerId)return
+  const {dx}=drag
+  drag=null
+  if(!ignoreClick)return
+  const step=e.type==='pointerup'&&Math.abs(dx)>Math.min(30,unit()*.4)?
+   -Math.sign(dx)*Math.max(1,Math.round(Math.abs(dx)/unit())):0
+  select(step,dx)
+ }
+ for(const event of ['pointerup','pointercancel','lostpointercapture'])area.addEventListener(event,finish)
+ area.addEventListener('click',e=>{
+  if(ignoreClick&&e.detail){ignoreClick=false;return}
+  const b=e.target.closest('[data-step]')
+  if(b)select(Number(b.dataset.step))
+ })
+ area.addEventListener('keydown',e=>{
+  if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')return
+  e.preventDefault()
+  select(e.key==='ArrowRight'?1:-1)
+ })
+ area.addEventListener('wheel',e=>{
+  if(e.ctrlKey||drag||(!e.shiftKey&&Math.abs(e.deltaX)<=Math.abs(e.deltaY)))return
+  e.preventDefault()
+  wheel+=(e.deltaX||e.deltaY)*(e.deltaMode?16:1)
+  clearTimeout(wheelEnd)
+  wheelEnd=setTimeout(()=>{wheel=0},140)
+  if(Math.abs(wheel)>=Math.max(40,unit())){chM(Math.sign(wheel));wheel=0}
+ },{passive:false})
+}
+function lsStartFolds(){
+ document.querySelectorAll('#tab-dash .ls-fold').forEach(box=>{
+  const key='lastro-fold-'+box.id
+  try{box.open=lastroStore.getItem(key)!=='closed'}catch{}
+  box.addEventListener('toggle',()=>{
+   try{lastroStore.setItem(key,box.open?'open':'closed')}catch{}
+  })
+ })
+}
 function lsBreakdown(i){
  const rows=ccMonth(ck(),'todos')
  const g=Lastro.groups(gd().despesas,rows).filter(g=>g.val>0)[i]
@@ -655,7 +794,7 @@ async function lsDisconnect(){
 
 function lsMore(){
  const actions=[['recorrentes','Recorrentes'],['financiamento','Financiamento'],['historico','Histórico']]
- lsDialog('Mais opções','<div class="ls-options">'+actions.map(([k,v])=>'<button data-page="'+k+'">'+v+' <b>→</b></button>').join('')+(lsHosted?'<button onclick="LastroWA.painel()">WhatsApp <b>→</b></button>':'')+'<button onclick="lsFinance()">Open Finance <b>↗</b></button><button onclick="lsClose();openSyncModal()">Backup e dados locais <b>→</b></button></div><small>Lastro · versão 14</small>')
+ lsDialog('Mais opções','<div class="ls-options">'+actions.map(([k,v])=>'<button data-page="'+k+'">'+v+' <b>→</b></button>').join('')+(lsHosted?'<button onclick="LastroWA.painel()">WhatsApp <b>→</b></button>':'')+'<button onclick="lsFinance()">Open Finance <b>↗</b></button><button onclick="lsClose();openSyncModal()">Backup e dados locais <b>→</b></button></div><small>Lastro · versão 15</small>')
  ls('ls-dialog').querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{lsClose();goTab(b.dataset.page)})
 }
 

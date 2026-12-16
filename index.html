@@ -372,66 +372,6 @@
   .mp-val.b { color: var(--sapphire); }
   .mp-val.a { color: var(--amber); }
 
-  /* PROGRESS TRACKER */
-  .progress-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 8px;
-  }
-
-  .progress-title {
-    font-size: 11px;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.6px;
-    color: var(--text-secondary);
-  }
-
-  .progress-pct-badge {
-    font-size: 11px;
-    font-weight: 600;
-    font-family: 'JetBrains Mono', monospace;
-    padding: 2px 8px;
-    border-radius: var(--radius-full);
-  }
-
-  .progress-pct-badge.ok { background: rgba(16, 185, 129, 0.08); color: var(--emerald); border: 1px solid rgba(16, 185, 129, 0.20); }
-  .progress-pct-badge.warn { background: rgba(255, 255, 255, 0.05); color: var(--text-secondary); border: 1px solid var(--border-color); }
-  .progress-pct-badge.over { background: rgba(244, 63, 94, 0.08); color: var(--rose); border: 1px solid rgba(244, 63, 94, 0.20); }
-
-  .progress-track {
-    height: 4px;
-    background: rgba(255, 255, 255, 0.06);
-    border-radius: var(--radius-full);
-    overflow: hidden;
-    margin-bottom: 8px;
-    border: none;
-  }
-
-  .progress-fill {
-    height: 100%;
-    border-radius: var(--radius-full);
-    transition: width 0.5s ease;
-  }
-
-  .progress-fill.ok { background: var(--emerald); }
-  .progress-fill.warn { background: #A1A1AA; }
-  .progress-fill.over { background: var(--rose); }
-
-  .progress-meta {
-    display: flex;
-    justify-content: space-between;
-    font-size: 10.5px;
-    color: var(--text-muted);
-  }
-
-  .progress-meta span {
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 10.5px;
-    color: var(--text-secondary);
-  }
-
   /* SECTION & LIST ITEMS */
   .sec { margin-bottom: 14px; }
 
@@ -955,20 +895,6 @@
   .cc-cardline-name { flex: 1; font-size: 11px; color: var(--text-secondary); font-weight: 500; }
   .cc-cardline-val { font-size: 11.5px; font-weight: 600; font-family: 'JetBrains Mono', monospace; color: var(--text-primary); }
 
-  .cc-donut-holder { position: relative; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
-  .cc-donut-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; }
-  .cc-donut-val { font-size: 11px; font-weight: 600; font-family: 'JetBrains Mono', monospace; color: var(--text-primary); }
-  .cc-donut-lbl { font-size: 7.5px; font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase; color: var(--text-muted); }
-
-  .cc-rank { display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-sm); margin-bottom: 6px; }
-  .cc-rank-n {
-    width: 18px; height: 18px; border-radius: 50%; flex-shrink: 0;
-    background: rgba(255,255,255,0.03); border: 1px solid var(--border-color);
-    display: flex; align-items: center; justify-content: center;
-    font-size: 9px; font-weight: 600; font-family: 'JetBrains Mono', monospace; color: var(--text-secondary);
-  }
-  .cc-rank-n.top { background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.18); color: #FAFAFA; }
-
   .cc-parc-badge {
     font-size: 8.5px; font-weight: 600; letter-spacing: 0.2px; padding: 2px 6px;
     border-radius: var(--radius-full); white-space: nowrap;
@@ -1024,7 +950,7 @@
   .menu-item.danger { color: var(--rose); border-color: var(--rose-border); background: var(--rose-glow); }
   .menu-sub { font-size: 10.5px; color: var(--text-muted); margin: -6px 0 10px; }
 </style>
-<link href="lastro.css?v=14" rel="stylesheet" />
+<link href="lastro.css?v=15" rel="stylesheet" />
 </head>
 <body>
 <div class="app">
@@ -1049,7 +975,7 @@
       <button onclick="chM(-1)" aria-label="Mês anterior">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
       </button>
-      <span id="mlabel">—</span>
+      <span id="mlabel" aria-live="polite">—</span>
       <button onclick="chM(1)" aria-label="Próximo mês">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
       </button>
@@ -1099,7 +1025,12 @@
       <div class="hero-eyebrow">Saldo do mês</div>
       <div class="hero-amount" id="heroAmt">R$ 0,00</div>
       
-      <div id="ls-trend"></div><div class="hero-grid">
+      <div id="ls-trend" role="group" aria-label="Saldo por mês. Arraste ou use as setas para mudar de mês.">
+        <button type="button" class="ls-step" aria-label="Ver mês anterior" onclick="chM(-1)">‹</button>
+        <div id="ls-months"><div id="ls-month-track"></div></div>
+        <button type="button" class="ls-step" aria-label="Ver mês seguinte" onclick="chM(1)">›</button>
+      </div>
+      <div class="hero-grid">
         <div class="metric-pill">
           <span class="mp-lbl">Receitas</span>
           <span class="mp-val g" id="metaR">—</span>
@@ -1120,11 +1051,11 @@
     </div>
 
     <button type="button" id="ls-wa" class="ls-box" onclick="LastroWA.painel()" aria-live="polite" hidden></button>
-    <section class="ls-box" id="ls-recent" aria-labelledby="ls-spend-title">
-      <div class="ls-between ls-spend-heading">
+    <details class="ls-box ls-fold" id="ls-recent" open>
+      <summary class="ls-between ls-spend-heading">
         <h2 id="ls-spend-title">Gastos de hoje</h2>
         <button type="button" class="ls-link" onclick="setCcFilter('todos');goTab('cartao')">Ver cartões ›</button>
-      </div>
+      </summary>
       <div class="ls-spend-periods" role="group" aria-label="Período das compras">
         <button type="button" data-period="today" aria-pressed="true">Hoje</button>
         <button type="button" data-period="yesterday" aria-pressed="false">Ontem</button>
@@ -1137,39 +1068,27 @@
       <div id="ls-spend-list"></div>
       <button type="button" class="ls-link" id="ls-spend-more" aria-controls="ls-spend-list" hidden></button>
       <div id="ls-spend-sync"></div>
-    </section>
+    </details>
     <section class="ls-box" id="ls-card"></section>
-    <div class="glass-card" id="progressBlock">
-      <div class="progress-header">
-        <span class="progress-title">Orçamento Utilizado</span>
-        <span class="progress-pct-badge ok" id="progPct">0%</span>
-      </div>
-      <div class="progress-track">
-        <div class="progress-fill ok" id="progFill" style="width:0%"></div>
-      </div>
-      <div class="progress-meta">
-        <span id="progGasto">R$ 0,00 gastos</span>
-        <span id="progTotal">de R$ 0,00 de receita</span>
-      </div>
-    </div>
-
-    <section class="ls-box" id="ls-categories"></section>
-    <div class="sec">
-      <div class="sec-head">
-        <span class="sec-title">Receitas do Mês</span>
+    <details class="ls-box ls-fold" id="ls-categories" open>
+      <summary><h2>Gastos por categoria</h2></summary>
+      <div id="ls-category-chart"></div>
+    </details>
+    <details class="sec ls-fold" id="ls-incomes" open>
+      <summary>
+        <span class="sec-title">Receitas do mês</span>
         <span class="sec-total" style="color:var(--emerald)" id="dashRtot">—</span>
-      </div>
+      </summary>
       <div id="dashRlist"></div>
-    </div>
-
-    <div class="sec">
-      <div class="sec-head">
-        <span class="sec-title">Despesas do Mês</span>
+    </details>
+    <details class="sec ls-fold" id="ls-expenses" open>
+      <summary>
+        <span class="sec-title">Despesas do mês</span>
         <span class="sec-total" style="color:var(--rose)" id="dashDtot">—</span>
-      </div>
+      </summary>
       <button class="ls-records ls-check-sum" onclick="lsExpenseAudit()" hidden><span></span><b>Conferir soma ›</b></button>
       <div id="dashDlist"></div>
-    </div>
+    </details>
   </div>
 
   <!-- TAB: RECEITAS -->
@@ -1239,9 +1158,8 @@
     <div id="ls-cc-detail" class="ls-box"></div>
     <div id="ls-bill-sync" hidden><small role="status"></small><button type="button" class="ls-link">Atualizar fatura</button></div>
     <div class="glass-card hero" id="ccHero"></div>
-    <div id="ccCatBox"></div>
-    <div id="ccTopBox"></div>
-    <div class="sec">
+    <section class="ls-box" id="ccCatBox" aria-labelledby="ls-card-insights"></section>
+    <div class="sec" id="ls-purchases">
       <div class="sec-head">
         <span class="sec-title">Compras do Mês</span>
         <span class="sec-total" style="color:var(--text-secondary)" id="ccListCount">—</span>
@@ -1587,7 +1505,7 @@
 </div>
 
 
-<dialog id="ls-dialog"></dialog><script src="finance-utils.js"></script><script src="lastro-model.js?v=14"></script><script src="lastro-agente.js?v=14"></script><script src="lastro-whatsapp.js?v=14"></script><script src="lastro.js?v=14"></script>
+<dialog id="ls-dialog"></dialog><script src="finance-utils.js"></script><script src="lastro-model.js?v=15"></script><script src="lastro-agente.js?v=15"></script><script src="lastro-whatsapp.js?v=15"></script><script src="lastro.js?v=15"></script>
 <script>
 /* ── ESTADO & CONSTANTES DA APLICAÇÃO ── */
 const MN=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
@@ -1705,20 +1623,6 @@ function render() {
   document.getElementById('dashDtot').textContent = fmt(totD);
   document.getElementById('rTot').textContent = fmt(totR);
   document.getElementById('dTot').textContent = fmt(totD);
-
-  // PROGRESS BAR DO MÊS
-  const pct = totR > 0 ? Math.max(0,Math.min(Math.round(totD / totR * 100),999)) : totD > 0 ? 100 : 0;
-  const cls = pct < 75 ? 'ok' : pct < 100 ? 'warn' : 'over';
-  const badge = document.getElementById('progPct');
-  badge.textContent = totR<=0 ? "Sem receita" : pct + "%";
-  badge.className = 'progress-pct-badge ' + cls;
-  
-  const fill = document.getElementById('progFill');
-  fill.style.width = Math.min(pct, 100) + '%';
-  fill.className = 'progress-fill ' + cls;
-  
-  document.getElementById('progGasto').textContent = fmt(totD) + ' gastos';
-  document.getElementById('progTotal').textContent = 'de ' + fmt(totR) + ' de receita';
 
   // DASHBOARD LISTS
   document.getElementById('dashRlist').innerHTML = d.receitas.length
@@ -2356,7 +2260,10 @@ function donutSvg(segs, size, r, sw) {
     <circle cx="${c}" cy="${c}" r="${r}" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="${sw}" />${arcs}</svg>`;
 }
 
-function setCcFilter(id) { ccFilter = id; renderCartao(); lsRender(); }
+function setCcFilter(id) {
+  if (ccFilter !== id) { ls('ls-filter').value = ''; ls('ls-search').value = ''; }
+  ccFilter = id; renderCartao(); lsRender();
+}
 
 function renderCartao() {
   const k = ck();
@@ -2403,59 +2310,13 @@ function renderCartao() {
     <div class="cc-split">
       <div class="metric-pill"><span class="mp-lbl">À vista</span><span class="mp-val b">${fmtS(avista)}</span></div>
       <div class="metric-pill"><span class="mp-lbl">Parcelado</span><span class="mp-val a">${fmtS(parcelado)}</span></div>
-      <div class="metric-pill"><span class="mp-lbl">Compras</span><span class="mp-val">${rows.length}</span></div>
+      <div class="metric-pill"><span class="mp-lbl">Compras</span><span class="mp-val">${rows.filter(r=>r.p.valor>0).length}</span></div>
     </div>${linhas}
     ${estimated?'<p class="ls-bill-note">O Lastro estimou o mês pelo ciclo do cartão para os lançamentos sem previsão. O valor pode mudar até o fechamento.</p>':preview?'<p class="ls-bill-note">Prévia pelo mês de vencimento previsto pela Pluggy. Pode mudar até o fechamento.</p>':''}
     ${unassigned&&!hasBill?'<p class="ls-bill-note">Há compras sem mês de fatura. Elas aparecem pela data de lançamento. Use Atualizar fatura para consultar o banco.</p>':''}
     ${Lastro.cents(detailed)!==Lastro.cents(total)?'<p class="ls-bill-note">O total inclui a fatura do banco. Os lançamentos detalhados abaixo somam '+fmt(detailed)+'.</p>':''}`;
 
-  // GASTO POR CATEGORIA
-  const byCat = {};
-  rows.forEach(r => { const c = r.t.cat || 'outros'; byCat[c] = (byCat[c] || 0) + r.p.valor; });
-  const chartTotal=Object.values(byCat).reduce((s,n)=>s+Math.max(n,0),0);
-  const segs = Object.keys(byCat).filter(c=>byCat[c]>0).sort((a, b) => byCat[b] - byCat[a])
-    .map(c => ({ cat: c, val: byCat[c], color: CAT_DOT[c] || CAT_DOT.outros, frac: chartTotal > 0 ? byCat[c] / chartTotal : 0 }));
-
-  document.getElementById('ccCatBox').innerHTML = segs.length ? `
-    <div class="glass-card">
-      <div class="progress-header" style="margin-bottom:16px">
-        <span class="progress-title">Onde o dinheiro foi</span>
-        <span class="progress-pct-badge ok" style="background:var(--indigo-glow); color:var(--indigo); border-color:rgba(255,162,96,0.4)">${segs.length} cat.</span>
-      </div>
-      <div class="donut-wrap" style="margin-bottom:0">
-        <div class="cc-donut-holder">
-          ${donutSvg(segs, 112, 46, 14)}
-          <div class="cc-donut-center">
-            <span class="cc-donut-val">${fmtS(total)}</span>
-            <span class="cc-donut-lbl">Compras</span>
-          </div>
-        </div>
-        <div class="donut-legend">
-          ${segs.slice(0, 6).map(s => `<div class="legend-item">
-            <span class="legend-dot" style="background:${s.color}"></span>
-            <span class="legend-name">${CAT_NAMES[s.cat] || s.cat}</span>
-            <span class="legend-val">${fmtS(s.val)}</span>
-            <span class="legend-pct">${Math.round(s.frac * 100)}%</span>
-          </div>`).join('')}
-        </div>
-      </div>
-    </div>` : '';
-
-  // MAIORES GASTOS DO MÊS
-  const top = rows.slice().sort((a, b) => b.p.valor - a.p.valor).slice(0, 5);
-  document.getElementById('ccTopBox').innerHTML = top.length > 1 ? `
-    <div class="sec">
-      <div class="sec-head"><span class="sec-title">Maiores Gastos do Mês</span></div>
-      ${top.map((r, n) => `<div class="cc-rank">
-        <span class="cc-rank-n${n === 0 ? ' top' : ''}">${n + 1}</span>
-        <div class="item-dot" style="background:${CAT_DOT[r.t.cat] || CAT_DOT.outros}; color:${CAT_DOT[r.t.cat] || CAT_DOT.outros}"></div>
-        <div class="item-body">
-          <div class="item-name">${esc(LastroWA.nome(r.t))}</div>
-          <div class="item-sub">${CAT_NAMES[r.t.cat] || 'Outros'}${r.t.local ? ' · ' + esc(r.t.local) : ''}</div>
-        </div>
-        <span class="item-val r">${fmt(r.p.valor)}</span>
-      </div>`).join('')}
-    </div>` : '';
+  lsCardInsights(rows, hasBill);
 
   // LISTA DE COMPRAS
   document.getElementById('ccListCount').textContent = rows.length ? fmt(detailed) : '—';
@@ -2484,7 +2345,7 @@ function renderCartao() {
           <button class="act-btn" onclick="openRowMenu('cc','${r.t.id}')" title="Ações">${SVG_DOTS}</button>
         </div>`;
       }).join('')
-    : `<div class="empty-state">Nenhuma compra lançada neste mês.<br />Toque no botão + para registrar a primeira.</div>`;
+    : '';
 
   // PRÓXIMAS FATURAS (PARCELAS JÁ COMPROMETIDAS)
   const fut = [];
@@ -2651,8 +2512,11 @@ function addCard() {
 
 /* ── NAVEGAÇÃO ENTRE MESES E ABAS ── */
 function chM(d) {
-  cm += d; if (cm > 11) { cm = 0; cy++; } if (cm < 0) { cm = 11; cy--; }
-  openDetail = null; ensure(); render();
+  const date = new Date(cy, cm + d, 1);
+  cm = date.getMonth();
+  cy = date.getFullYear();
+  openDetail = null;
+  render();
 }
 
 function goTab(n, el) {

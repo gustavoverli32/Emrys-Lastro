@@ -28,7 +28,19 @@ const LastroWA=(()=>{
   const ativos=new Map(anteriores.map(r=>[r.id,r]))
   for(const x of recebidos){
    const previa=ativos.get(x.id)
-   if(!previa||previa.estado==='transcrevendo')ativos.set(x.id,{...x})
+   if(previa&&previa.estado!=='transcrevendo')continue
+   let recebido={...x}
+   // O servidor de voz também entrega a frase. Interpretar no iPhone permite
+   // preservar o nome ditado mesmo se a fila ainda usar o formato anterior.
+   if(x.tipo==='audio'&&x.frase&&x.frase.length<400&&!x.simulacao&&['aguardando','esclarecer'].includes(x.estado)){
+    const r=AgenteLastro.decodificar(x.frase,x.enviadoEm)
+    const p=r.pedido,anterior=x.pedido
+    if(r.simulacao||r.estado==='teste'||p&&(!anterior||
+      (p.dia===anterior.dia&&p.centavos===anterior.centavos&&p.cartao===anterior.cartao))){
+     recebido={...x,...r}
+    }
+   }
+   ativos.set(x.id,recebido)
   }
   const mapa=nomes(anteriores)
   const novos=[]
@@ -105,7 +117,7 @@ const LastroWA=(()=>{
   try{carregar()}catch{erro='Não consegui ler os nomes deste aparelho.'}
  }
  const dia=s=>s.split('-').reverse().join('/')
- const descrever=x=>x.pedido?(lsHidden?'Compra no cartão':x.pedido.item[0].toUpperCase()+x.pedido.item.slice(1)+' · '+fmt(x.pedido.centavos/100)):x.tipo==='audio'?'Mensagem de voz':'Mensagem de texto'
+ const descrever=x=>x.pedido?(lsHidden?'Compra no cartão':(x.apelido?.nome||x.pedido.titulo||x.pedido.item[0].toUpperCase()+x.pedido.item.slice(1))+' · '+fmt(x.pedido.centavos/100)):x.tipo==='audio'?'Mensagem de voz':'Mensagem de texto'
  const pendente=x=>!finais.has(x.estado)
  function desenhar(){
   const b=ls('ls-wa')
@@ -174,7 +186,7 @@ const LastroWA=(()=>{
   lsDialog('WhatsApp', '<div id="ls-wa-painel"><p>Envie uma compra por texto ou áudio de até 30 segundos. O iPhone confere os cartões na próxima sincronização.</p>'+
    '<a class="wa-chat" href="https://wa.me/15556477836" target="_blank" rel="noopener noreferrer">Abrir conversa ↗</a>'+
    '<p>“Ontem comprei um gás de 160 reais.”</p>'+
-   '<small>Você pode dizer hoje, ontem, anteontem ou a data, como “dia 11”. Sem indicar o cartão, a busca inclui todos os cartões sincronizados. Se houver dúvida, você escolhe a compra. Para simular, comece com “Teste”.</small>'+
+   '<small>Você pode dizer hoje, ontem, anteontem ou a data, como “dia 11”. Sem indicar o cartão, a busca inclui todos os cartões sincronizados. Para dar um nome, diga “A compra de hoje de 18,50 pode nomear como café da manhã”. O nome aparece em Gastos de hoje e em Cartão. Se houver dúvida, você escolhe a compra. Para simular, comece com “Teste”.</small>'+
    '<p role="status">'+esc(erro||(!cfg?.enabled?'Ative o Open Finance no iPhone vinculado.':parou?'Conferência pausada neste aparelho.':ocupado?'Buscando pedidos…':ultima?'Conferido em '+lsSyncTime(ultima):'Os pedidos ficam disponíveis por 72 horas.'))+'</p>'+
    '<button id="wa-consultar" class="ls-action" '+(ocupado||lsBusy?'disabled':'')+'>'+(parou?'Retomar conferência':!cfg?.enabled?'Open Finance':'Conferir agora')+'</button>'+
    '<div class="wa-lista">'+(itens.length?itens.map(bloco).join(''):'<small>Nenhum pedido recebido neste iPhone.</small>')+'</div>'+

@@ -82,6 +82,17 @@
     return reais*100+centavos
   }
   const pedir = {estado:'esclarecer', aviso:'Diga o que comprou, a data e o valor. Por exemplo, “Ontem comprei gás por 160 reais”.'}
+  // Recupera os acentos do trecho originalmente falado, sem guardar o resto do áudio no apelido.
+  function rotulo(texto,nome){
+    const origem=texto.normalize('NFC').replace(/\s+/g,' ').trim()
+    const pos=simples(origem).lastIndexOf(nome)
+    const trecho=pos<0?nome:origem.slice(pos,pos+nome.length)
+    const limpo=tipos.find(([tipo])=>simples(tipo)===nome)?.[0]||trecho
+    return limpo[0].toUpperCase()+limpo.slice(1)
+  }
+  function nomeCompleto(trecho,re){
+    return re&&trecho.match(re)?.[0]===trecho
+  }
   function interpretar(texto,enviadoEm){
     if(typeof texto!=='string'||texto.length>400||!Number.isSafeInteger(enviadoEm)||enviadoEm<0||enviadoEm>8640000000000000-3*DAY)return pedir
     let frase=simples(texto)
@@ -97,17 +108,26 @@
     const filtros=[...frase.matchAll(/\b(?:cartao(?: de credito| credito)?|credito)(?: ((?:itau )?(?:black|platinum|signature|final \d{4})|itau)\b)?/g)]
     if(filtros.length>1)return pedir
     const cartao=filtros[0]?.[1]||''
-    if(filtros.length)frase=frase.replace(filtros[0][0],' ')
+    if(filtros.length){
+      const antes=frase.slice(0,filtros[0].index).replace(/\b(?:no|pelo|com o)\s*$/,'')
+      frase=antes+' '+frase.slice(filtros[0].index+filtros[0][0].length)
+    }
+    frase=frase.replace(/\s+/g,' ').trim()
+    const comando=/\b(?:(?:nomear|renomear|nomeia|renomeia|marcar|marca|colocar|coloca|identificar|identifica)(?: ela)? como|chamar de|chama de) ([a-z][a-z ]{1,38}?)(?: por favor)?$/.exec(frase)
+    const natural=/\bcomprei (?:um |uma )?([a-z][a-z ]{1,38}?) (?:no valor de|por|de) (?=(?:r\$\s*)?\d|(?:um|dois|tres|quatro|cinco|seis|sete|oito|nove|dez\w*|onze|doze|treze|quatorze|quinze|vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa|cem|cento|\w+centos)\b)/.exec(frase)
     const itens=tipos.filter(([,re])=>re.test(frase))
     if(itens.length>1)return pedir
     let [nome,termo]=itens[0]||[]
-    // Um nome livre só vira sugestão. A escolha do lançamento continua no aparelho.
-    if(!nome){
-      const nomeLivre=/\b(?:(?:nomear|renomear|nomeia|renomeia|marcar|colocar|identificar)(?: ela)? como|chamar de|chama de) ([a-z][a-z ]{1,38})$/.exec(frase.trim())||
-        /\bcomprei (?:um |uma )?([a-z][a-z ]{1,38}?) (?:por|de|no valor de) (?=(?:r\$\s*)?\d)/.exec(frase.trim())
-      if(!nomeLivre||/\b(?:e|mais|menos|outro|cartao|credito|reais|compras?|troco|duas|dois|cancelar)\b/.test(nomeLivre[1]))return pedir
-      nome=nomeLivre[1].trim()
-      termo=nomeLivre[0].startsWith('comprei ')?nome:nomeLivre[0]
+    let livre=false,titulo
+    if(comando||!nome||natural&&!nomeCompleto(natural[1],termo)){
+      const trecho=(comando||natural)?.[1]?.trim()
+      if(!trecho||/\b(?:e|mais|menos|outro|cartao|credito|reais|compras?|troco|duas|dois|cancelar|centavos?|paguei|comprei|por|valor)\b/.test(trecho))return pedir
+      if(!nome||!nomeCompleto(trecho,termo)){
+        nome=trecho
+        livre=true
+      }
+      termo=comando?comando[0]:trecho
+      titulo=rotulo(texto,trecho)
     }
     const resto=frase.replace(termo,' ')
       .replace(/\b(?:ola lastro|oi lastro|por favor|que acabou|que tinha acabado|aqui de casa|la de casa|na minha casa|que eu fiz|que fiz|no valor de|com o|pra mim|para mim|fiz uma compra|fiz compra|essa compra|aquela compra|a compra|foi uma compra|pode ser|foi para)\b/g,' ')
@@ -115,7 +135,7 @@
       .replace(/\s+/g,' ').trim()
     const valor=dinheiro(resto)
     if(!Number.isSafeInteger(valor)||valor<=0||valor>99999999)return pedir
-    return {estado:'aguardando',pedido:{dia:data.dia,centavos:valor,cartao,item:nome,...(!itens.length?{livre:true}:{}),expira:enviadoEm+3*DAY}}
+    return {estado:'aguardando',pedido:{dia:data.dia,centavos:valor,cartao,item:nome,...(livre?{livre:true}:{}),...(titulo?{titulo}:{}),expira:enviadoEm+3*DAY}}
   }
 
   function confereCartao(c, filtro) {
@@ -152,15 +172,19 @@
     const r = escolha === null ? candidatas[0] : candidatas.find(t => 'of-'+t.id === escolha)
     if (!r || !r.id) return revisar
     const id = 'of-'+r.id
-    const a = {id, cartao:'of-'+r.card, dia:r.date, centavos:r.amount, nome:'Compra de '+tipo[0]}
+    const titulo=typeof pedido.titulo==='string'&&/^[\p{L}][\p{L} ]{1,38}$/u.test(pedido.titulo)?pedido.titulo:''
+    const nome=titulo||(pedido.livre?rotulo(pedido.item,pedido.item):'Compra de '+tipo[0])
+    const a = {id, cartao:'of-'+r.card, dia:r.date, centavos:r.amount, nome}
     // Se a importação reteve um mês protegido ou conciliou um manual, não criar um segundo registro.
     const t = ctx.find(t => igual(t,a))
     if (!t || banco.protegidas?.includes(id)) return {estado:'naoImportada'}
     if (r.pending !== false || t.local === 'Pendente no banco') return {estado:'pendente'}
     if (apelidos.has(id)) return {estado:'identificada'}
     const lojista = simples(r.name)
-    const compativel = tipo[2]?.test(lojista) && !tipos.some(x => x[2].source !== tipo[2].source && x[2].test(lojista))
-    if (escolha === null && (!compativel || r.installment)) return revisar
+    // A razão social costuma ser diferente do que foi comprado. Só um indício
+    // conflitante ou uma parcela pede revisão depois de uma correspondência única.
+    const conflito=tipo[2]&&tipos.some(x=>x[2].source!==tipo[2].source&&x[2].test(lojista))
+    if (escolha === null && (conflito || r.installment)) return revisar
     // Chamar novamente com a escolha feita no iPhone apenas após revalidar as opções.
     return {estado:'nomeada', apelido:a}
   }
