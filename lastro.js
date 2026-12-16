@@ -80,7 +80,7 @@ function lsStart(){
  lsEye()
  LastroWA.iniciar()
  lsStartSpending()
- lsStartMonths()
+ lsDrawMonths=lsStartMonths()
  lsStartFolds()
  ls('ls-filter').innerHTML='<option value="">Todas as categorias</option>'+CATS.map(k=>'<option value="'+k+'">'+CAT_NAMES[k]+'</option>').join('')
  if(lsExample){
@@ -395,84 +395,138 @@ function lsRender(){
  ls('ls-category-chart').innerHTML=(segs.length?'<div class="ls-chart"><div>'+donutSvg(segs,146,60,20)+'<b>'+fmtS(total)+'</b></div><div>'+segs.map((g,i)=>'<button onclick="lsBreakdown('+i+')"><i style="background:'+g.color+'"></i>'+esc(CAT_NAMES[g.cat]||'Outros')+'<b>'+Math.round(g.frac*100)+'%</b></button>').join('')+'</div></div>'+(groups.some(g=>g.val<0)?'<p>O gráfico inclui apenas categorias com gastos líquidos positivos.</p>':''):'<p>Registre uma despesa para acompanhar seus gastos.</p>')
  lsFilter()
 }
-// O mês no centro é sempre o selecionado. As colunas extras entram em cena durante o arrasto.
-function lsDrawMonths(){
- const track=ls('ls-month-track')
- const months=Array.from({length:15},(_,i)=>{
-  const step=i-7,d=new Date(cy,cm+step,1),m=d.getMonth(),year=d.getFullYear()
-  const entry=data[fk(m,year)]
-  return {step,m,year,value:entry?Lastro.monthTotals(entry).balance:null}
- })
- const scale=Math.max(1,...months.filter(x=>Math.abs(x.step)<=2).map(x=>Math.abs(x.value)))
- const focused=track.contains(document.activeElement)
- track.innerHTML=months.map(({step,m,year,value})=>{
-  const label=MN[m]+' de '+year+(lsHidden?'':value==null?' · Sem dados':' · '+fmt(value))
-  const height=lsHidden||!value?0:Math.min(100,Math.max(5,Math.round(Math.abs(value)/scale*100)))
-  const barColor=!lsHidden&&value<0?'var(--rose)':'var(--emerald)'
-  return '<button type="button" data-step="'+step+'" aria-pressed="'+(step===0)+'" '+
-   (Math.abs(step)>2?'aria-hidden="true" ':'')+'tabindex="'+(step===0?0:-1)+'" aria-label="'+label+'" title="'+label+'">'+
-   '<span><i style="height:'+height+'%;background:'+barColor+'"></i></span><b>'+MN[m].slice(0,3)+'</b></button>'
- }).join('')
- if(focused)track.querySelector('[aria-pressed=true]').focus({preventScroll:true})
-}
+// Mantém os mesmos botões na tela e recicla apenas os meses que saem pelas bordas.
+let lsDrawMonths
 function lsStartMonths(){
  const area=ls('ls-months'),track=ls('ls-month-track')
- let drag=null,ignoreClick=false,wheel=0,wheelEnd
- const unit=()=>area.clientWidth/5
- function select(step,dx=0){
-  track.style.removeProperty('--drag')
-  if(step)chM(step)
-  const remaining=dx+step*unit()
-  if(remaining&&track.animate&&!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches){
-   track.animate([{transform:'translateX(calc(-100% + '+remaining+'px))'},{transform:'translateX(-100%)'}],
-    {duration:180,easing:'ease-out'})
+ const center=7, visible=5
+ let month=null,slide=null,drag=null,ignoreClick=false,wheelEnd
+ const reduced=()=>window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+ for(let i=0;i<2*center+1;i++){
+  const b=document.createElement('button')
+  b.type='button'
+  b.innerHTML='<span><i></i></span><b></b>'
+  track.append(b)
+ }
+
+ // Captura a posição apresentada neste instante, inclusive numa inversão rápida.
+ function position(){
+  const rect=area.getBoundingClientRect()
+  return {width:rect.width,dx:track.getBoundingClientRect().left-rect.left+rect.width}
+ }
+ function move(dx){
+  slide?.cancel()
+  slide=null
+  track.style.setProperty('--drag',dx+'px')
+ }
+ function settle(dx,width){
+  clearTimeout(wheelEnd)
+  move(0)
+  if(!width||Math.abs(dx)<.5||!track.animate||reduced())return
+  const distance=Math.abs(dx)/(width/visible)
+  slide=track.animate([
+   {transform:'translate3d(calc(-100% + '+dx+'px),0,0)'},
+   {transform:'translate3d(-100%,0,0)'}
+  ],{duration:Math.min(360,190+distance*90),easing:'cubic-bezier(.24,.48,.25,1)'})
+ }
+ function draw(){
+  const current=cy*12+cm,step=month===null?0:current-month
+  month=current
+  if(step){
+   const {dx,width}=position()
+   drag=null
+   if(Math.abs(step)<=5){
+    for(let i=0;i<Math.abs(step);i++){
+     if(step>0)track.append(track.firstElementChild)
+     else track.prepend(track.lastElementChild)
+    }
+    settle(dx+step*width/visible,width)
+   }else settle(0,width)
   }
+  const focused=track.contains(document.activeElement)
+  const months=Array.from(track.children,(b,i)=>{
+   const offset=i-center,d=new Date(cy,cm+offset,1),m=d.getMonth(),year=d.getFullYear()
+   const entry=data[fk(m,year)]
+   return {b,offset,m,year,value:entry?Lastro.monthTotals(entry).balance:null}
+  })
+  const scale=Math.max(1,...months.filter(x=>Math.abs(x.offset)<=2).map(x=>Math.abs(x.value)))
+  for(const {b,offset,m,year,value} of months){
+   const label=MN[m]+' de '+year+(lsHidden?'':value==null?' · Sem dados':' · '+fmt(value))
+   const fill=lsHidden||!value?0:Math.min(1,Math.max(.05,Math.abs(value)/scale))
+   b.dataset.step=offset
+   b.setAttribute('aria-pressed',String(offset===0))
+   b.setAttribute('aria-hidden',String(Math.abs(offset)>2))
+   b.tabIndex=offset===0?0:-1
+   b.title=label
+   b.setAttribute('aria-label',label)
+   const bar=b.firstElementChild.firstElementChild
+   bar.style.transform='scaleY('+fill+')'
+   bar.style.background=!lsHidden&&value<0?'var(--rose)':'var(--emerald)'
+   const short=MN[m].slice(0,3)
+   if(b.lastElementChild.textContent!==short)b.lastElementChild.textContent=short
+  }
+  track.classList.toggle('ls-masked',lsHidden)
+  if(focused&&step)track.children[center].focus({preventScroll:true})
+ }
+ function snap(dx,width,flick=false){
+  const amount=width?-dx/(width/visible):0
+  const step=Math.round(Math.abs(amount))||(amount&&(flick||Math.abs(amount)>.38)?1:0)
+  if(step)chM(Math.sign(amount)*step)
+  else settle(dx,width)
  }
  area.addEventListener('pointerdown',e=>{
   if(e.button!==0||e.isPrimary===false)return
   ignoreClick=false
-  drag={id:e.pointerId,x:e.clientX,y:e.clientY,dx:0}
+  drag={id:e.pointerId,x:e.clientX,y:e.clientY,at:e.timeStamp}
  })
  area.addEventListener('pointermove',e=>{
   if(!drag||e.pointerId!==drag.id)return
   const x=e.clientX-drag.x,y=e.clientY-drag.y
   if(!ignoreClick){
-   if(Math.max(Math.abs(x),Math.abs(y))<7)return
+   if(Math.max(Math.abs(x),Math.abs(y))<6)return
    if(Math.abs(y)>Math.abs(x)){drag=null;return}
    ignoreClick=true
+   clearTimeout(wheelEnd)
+   const {dx,width}=position()
+   drag.start=dx
+   drag.width=width
    area.setPointerCapture(e.pointerId)
   }
-  drag.dx=Math.max(-area.clientWidth,Math.min(area.clientWidth,x))
-  track.style.setProperty('--drag',drag.dx+'px')
+  drag.dx=Math.max(-drag.width,Math.min(drag.width,drag.start+x))
+  move(drag.dx)
  })
  function finish(e){
   if(!drag||drag.id!==e.pointerId)return
-  const {dx}=drag
+  if(e.type==='lostpointercapture'&&e.target!==area)return
+  const {dx,width,x,at}=drag
   drag=null
   if(!ignoreClick)return
-  const step=e.type==='pointerup'&&Math.abs(dx)>Math.min(30,unit()*.4)?
-   -Math.sign(dx)*Math.max(1,Math.round(Math.abs(dx)/unit())):0
-  select(step,dx)
+  if(e.type!=='pointerup')return settle(dx,width)
+  const flick=Math.abs(e.clientX-x)>14&&e.timeStamp-at<160
+  snap(dx,width,flick)
  }
  for(const event of ['pointerup','pointercancel','lostpointercapture'])area.addEventListener(event,finish)
  area.addEventListener('click',e=>{
   if(ignoreClick&&e.detail){ignoreClick=false;return}
   const b=e.target.closest('[data-step]')
-  if(b)select(Number(b.dataset.step))
+  if(b&&+b.dataset.step)chM(+b.dataset.step)
  })
  area.addEventListener('keydown',e=>{
   if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')return
   e.preventDefault()
-  select(e.key==='ArrowRight'?1:-1)
+  chM(e.key==='ArrowRight'?1:-1)
  })
  area.addEventListener('wheel',e=>{
   if(e.ctrlKey||drag||(!e.shiftKey&&Math.abs(e.deltaX)<=Math.abs(e.deltaY)))return
   e.preventDefault()
-  wheel+=(e.deltaX||e.deltaY)*(e.deltaMode?16:1)
+  const {dx,width}=position()
+  const delta=(e.deltaX||e.deltaY)*(e.deltaMode?16:1)
+  const offset=Math.max(-width,Math.min(width,dx-delta))
+  move(offset)
   clearTimeout(wheelEnd)
-  wheelEnd=setTimeout(()=>{wheel=0},140)
-  if(Math.abs(wheel)>=Math.max(40,unit())){chM(Math.sign(wheel));wheel=0}
+  wheelEnd=setTimeout(()=>snap(offset,width),90)
  },{passive:false})
+ return draw
 }
 function lsStartFolds(){
  document.querySelectorAll('#tab-dash .ls-fold').forEach(box=>{
@@ -794,7 +848,7 @@ async function lsDisconnect(){
 
 function lsMore(){
  const actions=[['recorrentes','Recorrentes'],['financiamento','Financiamento'],['historico','Histórico']]
- lsDialog('Mais opções','<div class="ls-options">'+actions.map(([k,v])=>'<button data-page="'+k+'">'+v+' <b>→</b></button>').join('')+(lsHosted?'<button onclick="LastroWA.painel()">WhatsApp <b>→</b></button>':'')+'<button onclick="lsFinance()">Open Finance <b>↗</b></button><button onclick="lsClose();openSyncModal()">Backup e dados locais <b>→</b></button></div><small>Lastro · versão 15</small>')
+ lsDialog('Mais opções','<div class="ls-options">'+actions.map(([k,v])=>'<button data-page="'+k+'">'+v+' <b>→</b></button>').join('')+(lsHosted?'<button onclick="LastroWA.painel()">WhatsApp <b>→</b></button>':'')+'<button onclick="lsFinance()">Open Finance <b>↗</b></button><button onclick="lsClose();openSyncModal()">Backup e dados locais <b>→</b></button></div><small>Lastro · versão 16</small>')
  ls('ls-dialog').querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{lsClose();goTab(b.dataset.page)})
 }
 
