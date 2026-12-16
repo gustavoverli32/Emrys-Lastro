@@ -84,7 +84,8 @@
  }
  function restore(store,payload){
   if(!valid(payload)||!summary(payload).found)throw Error('Backup vazio ou inválido.')
-  const changes=Object.entries(storageKeys).filter(([n])=>Object.hasOwn(payload,n)&&payload[n]!=null)
+  const sections=Array.isArray(payload.wa)?{...storageKeys,wa:'lastro-wa-v1'}:storageKeys
+  const changes=Object.entries(sections).filter(([n])=>Object.hasOwn(payload,n)&&payload[n]!=null)
    .map(([n,key])=>({key,before:store.getItem(key),after:JSON.stringify(payload[n])}))
   const written=[]
   try{

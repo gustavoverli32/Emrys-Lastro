@@ -78,6 +78,7 @@ function lsDownload(file){
 }
 function lsStart(){
  lsEye()
+ LastroWA.iniciar()
  lsStartSpending()
  ls('ls-filter').innerHTML='<option value="">Todas as categorias</option>'+CATS.map(k=>'<option value="'+k+'">'+CAT_NAMES[k]+'</option>').join('')
  if(lsExample){
@@ -153,7 +154,7 @@ function lsFilter(){
  let n=0,sum=0
  ls('ccList').querySelectorAll('.item-card').forEach((el,i)=>{
   const r=rows[i]; if(!r)return
-  const match=(!cat||r.t.cat===cat)&&[r.t.nome,r.t.local,r.t.quem,cardById(r.t.cardId)?.nome].join(' ').toLowerCase().includes(q)
+  const match=(!cat||r.t.cat===cat)&&[LastroWA.nome(r.t),r.t.nome,r.t.local,r.t.quem,cardById(r.t.cardId)?.nome].join(' ').toLowerCase().includes(q)
   el.style.display=match?'':'none'
   if(match){n++;sum+=Lastro.cents(r.p.valor)}
  })
@@ -297,7 +298,7 @@ function lsRenderSpending(){
   button.type='button'
   button.className='ls-row ls-spend-row'+(refund?' ls-refund':'')
   button.innerHTML='<i aria-hidden="true" style="--tone:'+(refund?'var(--emerald)':CAT_DOT[item.cat]||CAT_DOT.outros)+'">'+
-   (refund?'↩':esc(category[0]))+'</i><span>'+(refund?'Estorno · ':'')+esc(item.nome)+'<small>'+esc(meta.join(' · '))+'</small></span><b>'+fmt(item.valor)+'</b>'
+   (refund?'↩':esc(category[0]))+'</i><span>'+(refund?'Estorno · ':'')+esc(LastroWA.nome(item))+'<small>'+esc(meta.join(' · '))+'</small></span><b>'+fmt(item.valor)+'</b>'
   button.onclick=()=>openCcSheet(item.id)
   list.append(button)
  }
@@ -313,6 +314,7 @@ function lsRenderSpending(){
  lsSpendSync()
 }
 function lsRender(){
+ LastroWA.desenhar()
  const k=ck(),rows=ccMonth(k,'todos')
  if(ccFilter!=='todos')lsSelected=ccFilter
  let idx=cards.findIndex(c=>c.id===lsSelected)
@@ -345,7 +347,7 @@ function lsMonth(d){const date=new Date(cy,cm+d,1);cm=date.getMonth();cy=date.ge
 function lsBreakdown(i){
  const rows=ccMonth(ck(),'todos')
  const g=Lastro.groups(gd().despesas,rows).filter(g=>g.val>0)[i]
- const items=gd().despesas.filter(t=>!t.cc&&t.cat===g.cat).concat(rows.filter(r=>r.t.cat===g.cat).map(r=>({nome:r.t.nome,valor:r.p.valor})))
+ const items=gd().despesas.filter(t=>!t.cc&&t.cat===g.cat).concat(rows.filter(r=>r.t.cat===g.cat).map(r=>({nome:LastroWA.nome(r.t),valor:r.p.valor})))
  lsDialog(esc(CAT_NAMES[g.cat]||'Outros'),'<p>'+MN[cm]+' · '+fmt(g.val)+'</p>'+items.map(t=>'<div class="ls-row">'+esc(t.nome)+'<b>'+fmt(t.valor)+'</b></div>').join(''))
 }
 
@@ -353,7 +355,7 @@ function lsBreakdown(i){
 function lsBankCategory(id){
  const row=ctx.find(t=>t.id===id)
  const cycle=row.vencimentoFatura?'Vencimento em '+row.vencimentoFatura.split('-').reverse().join('/'):row.mesFatura?(row.estimada?'Fatura estimada pelo Lastro para ':'Fatura prevista para ')+row.mesFatura.split('-').reverse().join('/'):'Sem vencimento informado'
- lsDialog('Compra sincronizada','<p>'+esc(row.nome)+' · '+fmt(row.valor)+'</p><p>Lançamento em '+esc(row.data.split('-').reverse().join('/'))+'<br>'+esc(cycle)+'</p><label>Categoria<select id="ls-bankcat">'+CATS.map(k=>'<option value="'+k+'" '+(row.cat===k?'selected':'')+'>'+CAT_NAMES[k]+'</option>').join('')+'</select></label><p>Data e valor vêm da Pluggy. A categoria escolhida fica neste dispositivo.</p><button id="ls-category" class="ls-action">Salvar categoria</button>')
+ lsDialog('Compra sincronizada','<p>'+esc(LastroWA.nome(row))+' · '+fmt(row.valor)+(LastroWA.nome(row)!==row.nome?'<br>Nome no banco · '+esc(row.nome)+'<br><button class="ls-link" onclick="LastroWA.painel()">Ver pedido do WhatsApp</button>':'')+'</p><p>Lançamento em '+esc(row.data.split('-').reverse().join('/'))+'<br>'+esc(cycle)+'</p><label>Categoria<select id="ls-bankcat">'+CATS.map(k=>'<option value="'+k+'" '+(row.cat===k?'selected':'')+'>'+CAT_NAMES[k]+'</option>').join('')+'</select></label><p>Data e valor vêm da Pluggy. A categoria escolhida fica neste dispositivo.</p><button id="ls-category" class="ls-action">Salvar categoria</button>')
  ls('ls-category').onclick=()=>{row.cat=ls('ls-bankcat').value;saveCtx();lsClose();render()}
 }
 async function lsApi(action,v={}){
@@ -471,7 +473,7 @@ async function lsOfPanel(){
   }
  }catch(e){if(ls('ls-of-opening'))ls('ls-of-opening').textContent=e.message}
 }
-function lsImportBank(bank,from){
+function lsImportBank(bank,from,leitura){
  bank=Lastro.withBillingPeriods(bank)
  const {payload,errors}=Lastro.readSaved(lastroStore)
  if(errors.length)throw Error('Confira o histórico local antes de sincronizar.')
@@ -492,6 +494,7 @@ function lsImportBank(bank,from){
  }
  // A fatura de janeiro pode conter compras feitas em novembro e dezembro.
  const tx=bank.tx.filter(t=>allow(Lastro.billKey(t)))
+ if(leitura){const aceitos=new Set(tx);leitura.banco={...bank,protegidas:bank.tx.filter(t=>!aceitos.has(t)).map(t=>'of-'+t.id)}}
  const incoming=bank.cards.map(c=>({...c,bills:c.bills.map(b=>({...b,book:allow(b.due.slice(0,7))}))}))
  const next=Lastro.merge(cards,ctx,{...bank,cards:incoming,tx},true)
  const retained=ctx.filter(t=>t.banco&&!allow(t.mesFatura||t.data.slice(0,7)))
@@ -527,11 +530,13 @@ async function lsOfSync(automatic,from){
   if(!device)throw Error('Autorize este aparelho novamente em Open Finance.')
   const bank=await lsReadBank(device)
   if(automatic&&!lsOfConfig()?.enabled)return
-  lsOfStatus=lsImportBank(bank,from)
+  const leitura={}
+  lsOfStatus=lsImportBank(bank,from,leitura)
   lastroStore.setItem(lsPreference,JSON.stringify({from,enabled:true,last:Date.now(),billing:lsBillingSchema}))
   ok=true
+  LastroWA.consultar(device,leitura.banco).catch(()=>{})
  }catch(e){lsOfStatus=e.message||'A consulta falhou. Tente novamente.';lsBillingError=lsOfStatus}
- finally{lsBusy=false;lsSpendSync()}
+ finally{lsBusy=false;lsSpendSync();LastroWA.desenhar()}
  if(ls('ls-of-message')){
   if(ok)lsOfPanel()
   else{ls('ls-of-read').disabled=false;ls('ls-of-message').textContent=lsOfStatus}
@@ -650,7 +655,7 @@ async function lsDisconnect(){
 
 function lsMore(){
  const actions=[['recorrentes','Recorrentes'],['financiamento','Financiamento'],['historico','Histórico']]
- lsDialog('Mais opções','<div class="ls-options">'+actions.map(([k,v])=>'<button data-page="'+k+'">'+v+' <b>→</b></button>').join('')+'<button onclick="lsFinance()">Open Finance <b>↗</b></button><button onclick="lsClose();openSyncModal()">Backup e dados locais <b>→</b></button></div>')
+ lsDialog('Mais opções','<div class="ls-options">'+actions.map(([k,v])=>'<button data-page="'+k+'">'+v+' <b>→</b></button>').join('')+(lsHosted?'<button onclick="LastroWA.painel()">WhatsApp <b>→</b></button>':'')+'<button onclick="lsFinance()">Open Finance <b>↗</b></button><button onclick="lsClose();openSyncModal()">Backup e dados locais <b>→</b></button></div><small>Lastro · versão 14</small>')
  ls('ls-dialog').querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{lsClose();goTab(b.dataset.page)})
 }
 

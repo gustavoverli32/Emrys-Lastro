@@ -1024,7 +1024,7 @@
   .menu-item.danger { color: var(--rose); border-color: var(--rose-border); background: var(--rose-glow); }
   .menu-sub { font-size: 10.5px; color: var(--text-muted); margin: -6px 0 10px; }
 </style>
-<link href="lastro.css?v=12" rel="stylesheet" />
+<link href="lastro.css?v=14" rel="stylesheet" />
 </head>
 <body>
 <div class="app">
@@ -1119,6 +1119,7 @@
       </div>
     </div>
 
+    <button type="button" id="ls-wa" class="ls-box" onclick="LastroWA.painel()" aria-live="polite" hidden></button>
     <section class="ls-box" id="ls-recent" aria-labelledby="ls-spend-title">
       <div class="ls-between ls-spend-heading">
         <h2 id="ls-spend-title">Gastos de hoje</h2>
@@ -1586,7 +1587,7 @@
 </div>
 
 
-<dialog id="ls-dialog"></dialog><script src="finance-utils.js"></script><script src="lastro-model.js?v=12"></script><script src="lastro.js?v=12"></script>
+<dialog id="ls-dialog"></dialog><script src="finance-utils.js"></script><script src="lastro-model.js?v=14"></script><script src="lastro-agente.js?v=14"></script><script src="lastro-whatsapp.js?v=14"></script><script src="lastro.js?v=14"></script>
 <script>
 /* ── ESTADO & CONSTANTES DA APLICAÇÃO ── */
 const MN=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
@@ -2449,7 +2450,7 @@ function renderCartao() {
         <span class="cc-rank-n${n === 0 ? ' top' : ''}">${n + 1}</span>
         <div class="item-dot" style="background:${CAT_DOT[r.t.cat] || CAT_DOT.outros}; color:${CAT_DOT[r.t.cat] || CAT_DOT.outros}"></div>
         <div class="item-body">
-          <div class="item-name">${esc(r.t.nome)}</div>
+          <div class="item-name">${esc(LastroWA.nome(r.t))}</div>
           <div class="item-sub">${CAT_NAMES[r.t.cat] || 'Outros'}${r.t.local ? ' · ' + esc(r.t.local) : ''}</div>
         </div>
         <span class="item-val r">${fmt(r.p.valor)}</span>
@@ -2472,7 +2473,7 @@ function renderCartao() {
         return `<div class="item-card">
           <div class="item-dot" style="background:${CAT_DOT[r.t.cat] || CAT_DOT.outros}; color:${CAT_DOT[r.t.cat] || CAT_DOT.outros}"></div>
           <div class="item-body">
-            <div class="item-name">${esc(r.t.nome)}</div>
+            <div class="item-name">${esc(LastroWA.nome(r.t))}</div>
             <div class="item-sub">${sub}</div>
           </div>
           ${r.p.total > 1 ? `<span class="cc-parc-badge">${r.p.num}/${r.p.total}</span>` : ''}
@@ -2717,7 +2718,7 @@ function openRowMenu(kind, idx) {
   else if (kind === 'despesa') { const i = gd().despesas[idx]; nome = i.nome; sub = fmt(i.valor) + ' · ' + (CAT_NAMES[i.cat] || 'Outros'); }
   else if (kind === 'rec') { const i = recs[idx]; nome = i.nome; sub = 'Despesa recorrente'; }
   else if (kind === 'recr') { const i = recsR[idx]; nome = i.nome; sub = 'Receita recorrente'; }
-  else if (kind === 'cc') { const t = ctx.find(x => x.id === idx); if (!t) return; nome = t.nome; sub = fmt(t.valor) + (t.parcelas > 1 ? ' em ' + t.parcelas + 'x' : ' à vista'); }
+  else if (kind === 'cc') { const t = ctx.find(x => x.id === idx); if (!t) return; nome = LastroWA.nome(t); sub = fmt(t.valor) + (t.parcelas > 1 ? ' em ' + t.parcelas + 'x' : ' à vista'); }
 
   const isFatura = kind === 'despesa' && gd().despesas[idx] && gd().despesas[idx].cc;
   if (isFatura) {
@@ -2958,7 +2959,9 @@ function exportDataJSON() {
 function getBackupPayload() {
   const {payload,errors}=Lastro.readSaved(lastroStore)
   if(errors.length)throw Error('Confira os dados deste aparelho.')
-  return {version:2,exportedAt:new Date().toISOString(),...payload}
+  const wa=JSON.parse(lastroStore.getItem(LastroWA.key)||'[]')
+  if(!LastroWA.valido(wa))throw Error('Confira os pedidos do WhatsApp.')
+  return {version:2,exportedAt:new Date().toISOString(),...payload,wa:wa.map(({frase,...item})=>item)}
 }
 function downloadBackupJSON() {
   lsDownload(new File([JSON.stringify(getBackupPayload())],'lastro-backup-'+hoje()+'.json',{type:'application/json'}))
@@ -3002,6 +3005,7 @@ function importDataJSON() {
 function applyImportedJson(jsonStr) {
   try {
     const payload = JSON.parse(jsonStr);
+    if (payload.wa!=null&&!LastroWA.valido(payload.wa))return alert('Pedidos do WhatsApp inválidos. Cópia não restaurada.')
     if (!Lastro.valid(payload)||!Lastro.summary(payload).found)return alert('Backup vazio ou inválido. Os registros deste aparelho foram mantidos.')
     const s=Lastro.summary(payload)
     const details=[lsCount(s.months.length,'mês','meses'),lsCount(s.payments,'parcela paga','parcelas pagas'),lsCount(s.tx,'compra','compras'),lsCount(s.proofs,'comprovante','comprovantes')].join(' · ')
