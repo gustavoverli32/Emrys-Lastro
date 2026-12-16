@@ -724,12 +724,14 @@ async function lsOfPanel(){
   if(ls('ls-of-pause'))ls('ls-of-pause').onclick=()=>{
    if(lsBusy)return
    lastroStore.setItem(lsPreference,JSON.stringify({...cfg,enabled:false}))
+   LastroWA.interromper()
    lsSpendSync()
    lsOfStatus='As compras já importadas continuam disponíveis.';lsOfPanel()
   }
   if(cfg)ls('ls-of-forget').onclick=async()=>{
    if(lsBusy||!confirm('Parar a sincronização e remover a chave deste aparelho? As compras já importadas serão mantidas. Para revogar o consentimento, use também o app do Itaú.'))return
    lastroStore.removeItem(lsPreference)
+   LastroWA.interromper()
    lsSpendSync()
    try{await lsDeviceStore('delete');lsOfStatus='';lsClose();lsWarn('Aparelho desvinculado. Histórico mantido.')}
    catch{lsOfStatus='Sincronização interrompida. Remova o código do aparelho na Vercel.';lsOfPanel()}
@@ -778,7 +780,11 @@ function lsImportBank(bank,from,leitura){
   (protectedMonths.size?' Meses com fatura manual ou sem detalhes foram mantidos sem importar compras ('+
     [...protectedMonths].sort().map(k=>k.slice(5)+'/'+k.slice(0,4)).join(', ')+').':'')
 }
-async function lsOfSync(automatic,from){
+function lsEdicaoAberta(){
+ return !!document.querySelector('dialog[open]:not(#ls-dialog),.modal-overlay[style*="flex"]')||
+  !!ls('ls-dialog')?.open&&!ls('ls-wa-painel')&&!ls('ls-muse')
+}
+async function lsOfSync(automatic,from,buscandoPedidos=false){
  if(!lsHosted||lsBusy)return
  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(from)){
   if(ls('ls-of-message'))ls('ls-of-message').textContent='Selecione o mês inicial.'
@@ -797,7 +803,7 @@ async function lsOfSync(automatic,from){
   lsOfStatus=lsImportBank(bank,from,leitura)
   lastroStore.setItem(lsPreference,JSON.stringify({from,enabled:true,last:Date.now(),billing:lsBillingSchema}))
   ok=true
-  LastroWA.consultar(device,leitura.banco).catch(()=>{})
+  LastroWA.consultar(device,leitura.banco,automatic||buscandoPedidos).catch(()=>{})
  }catch(e){lsOfStatus=e.message||'A consulta falhou. Tente novamente.';lsBillingError=lsOfStatus}
  finally{lsBusy=false;lsSpendSync();LastroWA.desenhar()}
  if(ls('ls-of-message')){
@@ -808,13 +814,14 @@ async function lsOfSync(automatic,from){
 function lsOfStart(){
  if(!lsHosted||lsOfStarted)return
  lsOfStarted=true
+ LastroWA.automatico()
  const refresh=()=>{
   const cfg=lsOfConfig()
   if(!cfg?.enabled||document.hidden||!navigator.onLine||lsBusy)return
   // Relê uma vez após a atualização, mesmo se a consulta antiga for recente.
   const upgrade=cfg.billing!==lsBillingSchema
   if(Date.now()-Math.max(upgrade?0:cfg.last||0,lsLastAttempt)<(upgrade?300000:3600000))return
-  if(document.querySelector('dialog[open],.modal-overlay[style*="flex"]'))return
+  if(lsEdicaoAberta())return
   lsOfSync(true,cfg.from)
  }
  if(lsOfConfig()?.enabled)refresh()
@@ -918,6 +925,6 @@ async function lsDisconnect(){
 
 function lsMore(){
  const actions=[['recorrentes','Recorrentes'],['financiamento','Financiamento'],['historico','Histórico']]
- lsDialog('Mais opções','<div class="ls-options">'+actions.map(([k,v])=>'<button data-page="'+k+'">'+v+' <b>→</b></button>').join('')+(lsHosted?'<button onclick="LastroWA.painel()">WhatsApp <b>→</b></button>':'')+((lsHosted||lsExample)?'<button id="ls-muse-open" onclick="LastroWA.muse()">Muse <b>→</b></button>':'')+'<button onclick="lsFinance()">Open Finance <b>↗</b></button><button onclick="lsClose();openSyncModal()">Backup e dados locais <b>→</b></button></div><small>Lastro · versão 19</small>')
+ lsDialog('Mais opções','<div class="ls-options">'+actions.map(([k,v])=>'<button data-page="'+k+'">'+v+' <b>→</b></button>').join('')+(lsHosted?'<button onclick="LastroWA.painel()">WhatsApp <b>→</b></button>':'')+((lsHosted||lsExample)?'<button id="ls-muse-open" onclick="LastroWA.muse()">Muse <b>→</b></button>':'')+'<button onclick="lsFinance()">Open Finance <b>↗</b></button><button onclick="lsClose();openSyncModal()">Backup e dados locais <b>→</b></button></div><small>Lastro · versão 20</small>')
  ls('ls-dialog').querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{lsClose();goTab(b.dataset.page)})
 }

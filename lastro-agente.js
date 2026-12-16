@@ -102,6 +102,7 @@
       .replace(/\bgaz\b/g,'gas').replace(/\bcatorze\b/g,'quatorze')
     if(!/\b(?:comprei|paguei|gastei|compra|nomeia|nomear|renomear|renomeia|identifica|identificar|chamar|chama)\b/.test(frase)||
       /\b(?:nao|nunca|amanha|vou|se|talvez|acho|ou|dinheiro|debito|estorno|pix|boleto|transferencia|parcelas?|vezes|devolvi|cancelei|pagamento|fatura|recebi)\b|[?+\-]/.test(frase))return pedir
+    frase=frase.replace(/\bcompra feita\b/g,'compra')
     const data=dataFalada(frase,enviadoEm)
     if(!data)return pedir
     frase=frase.replace(data.trecho,' ').replace(/\s+/g,' ')
@@ -129,6 +130,7 @@
       termo=comando?comando[0]:trecho
       titulo=rotulo(texto,trecho)
     }
+    if(!titulo&&nome==='gás'&&/\bgas de cozinha\b/.test(frase))titulo='Gás de cozinha'
     const resto=frase.replace(termo,' ')
       .replace(/\b(?:ola lastro|oi lastro|por favor|que acabou|que tinha acabado|aqui de casa|la de casa|na minha casa|que eu fiz|que fiz|no valor de|com o|pra mim|para mim|fiz uma compra|fiz compra|essa compra|aquela compra|a compra|foi uma compra|pode ser|foi para)\b/g,' ')
       .replace(/\b(?:lastro|eu|fiz|comprei|paguei|gastei|compra|deu|custou|foi|era|como|pode|nomear|nomeia|renomear|renomeia|identificar|identifica|chamar|chama|colocar|coloca|marcar|marca|pra|para|por|de|do|da|no|na|num|pelo|pela|em|a|o|meu|minha|me|ela|ele|la|aquele|esse|essa|um|uma)\b(?!\s+(?:e|real|reais|centavos?)\b)/g,' ')

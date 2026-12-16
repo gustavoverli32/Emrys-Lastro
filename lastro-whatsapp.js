@@ -5,6 +5,7 @@ const LastroWA=(()=>{
  const abc=/^\d{13}-[a-f0-9]{64}$/
  const finais=new Set(['teste','nomeada','desfeita','cancelada','expirado','esclarecer','audio_indisponivel','identificada'])
  const status={
+  recebida:'Pedido recebido · aguardando a leitura dos cartões',
   aguardando:'Aguardando o lançamento do banco',pendente:'Aguardando confirmação do banco',
   incompleto:'Leitura incompleta. Vou conferir de novo.',cartao:'Cartão não encontrado nesta leitura',
   naoImportada:'Compra preservada no histórico',identificada:'Essa compra já tem um nome',
@@ -50,6 +51,7 @@ const LastroWA=(()=>{
      recebido={...x,...r}
     }
    }
+   if(!banco&&recebido.estado==='aguardando'&&recebido.pedido)recebido.estado='recebida'
    ativos.set(x.id,recebido)
   }
   const mapa=nomes(anteriores)
@@ -57,6 +59,7 @@ const LastroWA=(()=>{
   for(const x of [...ativos.values()].sort((a,b)=>a.enviadoEm-b.enviadoEm)){
    if(!x.apelido&&agora-x.enviadoEm>259200000)continue
    if(finais.has(x.estado)||!x.pedido){novos.push(x);continue}
+   if(!banco){novos.push(x);continue}
    const r=AgenteLastro.conferir(x.pedido,banco,linhas,mapa,agora)
    // Depois de uma dúvida, nunca fechar automaticamente se uma das opções sumir.
    if(x.revisao&&r.estado==='nomeada'){
@@ -111,31 +114,116 @@ const LastroWA=(()=>{
    return await res.json()
   }finally{clearTimeout(timer)}
  }
- async function consultar(device,banco){
-  if(!lsHosted||!device||pausado())return
-  bancoAtual=banco
-  if(ocupado)return
-  ocupado=true;erro='';desenhar()
+ // A caixa de entrada não depende do horário da leitura dos cartões.
+ const intervalo=30000
+ let timer=0,instalado=false,retorno=false,geracao=0,lidoEm=0,verificando=false,ultimaTentativa=0
+ const ativa=()=>lsHosted&&!pausado()&&lsOfConfig()?.enabled
+ const visivel=()=>ativa()&&!document.hidden&&navigator.onLine
+ const recente=()=>bancoAtual&&Date.now()-lidoEm<60000?bancoAtual:null
+ function interromper(){
+  clearTimeout(timer);timer=0;geracao++;retorno=false
+  if(!ativa()){bancoAtual=null;lidoEm=0}
+ }
+ function agendar(ms){
+  clearTimeout(timer);timer=0
+  if(visivel())timer=setTimeout(ciclo,ms)
+ }
+ function voltar(){
+  if(!visivel())return interromper()
+  if(ocupado||verificando){retorno=true;return}
+  agendar(200)
+ }
+ function automatico(){
+  if(instalado||!lsHosted)return
+  instalado=true
+  document.addEventListener('visibilitychange',voltar)
+  for(const evento of ['pageshow','focus','online'])window.addEventListener(evento,voltar)
+  for(const evento of ['pagehide','offline'])window.addEventListener(evento,interromper)
+  voltar()
+ }
+ function proxima(){
+  const rapido=retorno||itens.some(x=>x.estado==='transcrevendo'&&Date.now()-x.enviadoEm<300000)
+  retorno=false
+  agendar(rapido?5000:intervalo)
+ }
+ function conferirCartoes(){
+  if(!visivel()||lsBusy||!itens.some(x=>x.estado==='recebida'&&x.pedido?.expira>Date.now()))return
+  if(lsEdicaoAberta())return
+  // Não iniciar uma leitura por mensagem nem repetir chamadas em caso de indisponibilidade.
+  if(Date.now()-Math.max(lsLastAttempt,ultimaTentativa)<60000)return
+  ultimaTentativa=Date.now()
+  lsOfSync(true,lsOfConfig().from)
+ }
+ async function ciclo(){
+  if(!visivel()||ocupado||verificando)return
+  const sessao=geracao
+  verificando=true
+  try{
+   const device=await lsDevice()
+   if(!device||!visivel()||sessao!==geracao||ocupado)return
+   await consultar(device)
+  }catch{erro='Não consegui abrir a chave do aparelho.';desenhar()}
+  finally{
+   verificando=false
+   if(!ocupado&&visivel()){conferirCartoes();proxima()}
+  }
+ }
+ // Depois da gravação, a comparação pode terminar mesmo que o servidor
+ // de mensagens esteja indisponível quando chegar a resposta do banco.
+ function aplicar(pedidos,lote){
+  carregar()
+  const novas=atualizar(itens,pedidos,lote,ctx,Date.now())
+  if(JSON.stringify(novas)===JSON.stringify(itens))return false
+  const mudou=JSON.stringify([...nomes(novas)])!==JSON.stringify([...mapa])
+  salvar(novas)
+  if(mudou)render()
+  return true
+ }
+ async function consultar(device,banco,automaticoBanco=false){
+  if(!device||!ativa())return
+  if(banco){
+   bancoAtual=banco;lidoEm=Date.now()
+   try{if(aplicar([],banco))desenhar()}
+   catch{erro='Não consegui conferir os pedidos salvos neste iPhone.';desenhar();return}
+   if(automaticoBanco&&Date.now()-ultima<15000)return
+  }
+  if(ocupado||!visivel())return
+  const sessao=geracao
+  ocupado=true
+  let mudou=false
   try{
    const {pedidos}=await chamada(device,'buscar')
    if(!valido(pedidos)||pedidos.some(x=>x.apelido||!['aguardando','transcrevendo','esclarecer','teste','audio_indisponivel'].includes(x.estado)))throw Error()
-   if(pausado()||!lsOfConfig()?.enabled)return
-   carregar()
-   const novas=atualizar(itens,pedidos,bancoAtual,ctx,Date.now())
-   if(novas.length||itens.length)salvar(novas)
+   if(!visivel()||sessao!==geracao)return
+   erro=''
+   if(pedidos.length){
+    // Uma compra pode ter ocorrido depois da leitura em memória.
+    const lote=pedidos.some(x=>x.enviadoEm>lidoEm)?null:recente()
+    mudou=aplicar(pedidos,lote)
+   }
    ultima=Date.now()
-   if(novas.length)render()
    const ids=pedidos.filter(x=>x.estado!=='transcrevendo').map(x=>x.id)
    if(ids.length)await chamada(device,'confirmar',ids)
-   if(pedidos.some(x=>x.estado==='transcrevendo'&&Date.now()-x.enviadoEm<300000)){
-    const lote=bancoAtual
-    setTimeout(()=>{if(!document.hidden&&navigator.onLine&&lsOfConfig()?.enabled&&lote===bancoAtual&&Date.now()-ultima<120000)consultar(device,lote)},20000)
-   }
-  }catch{erro='Não consegui atualizar o WhatsApp. Tente de novo no iPhone vinculado.'}
-  finally{ocupado=false;desenhar()}
+  }catch{if(sessao===geracao&&ativa())erro='Não consegui atualizar os pedidos. Vou tentar novamente.'}
+  finally{
+   ocupado=false
+   desenhar(!mudou)
+   if(!verificando&&visivel()){conferirCartoes();proxima()}
+  }
  }
  function iniciar(){
-  try{carregar()}catch{erro='Não consegui ler os nomes deste aparelho.'}
+  try{
+   carregar()
+   // Recuperar transcrições da versão anterior durante as 72 horas originais.
+   if(!ativa())return
+   const corrigidos=itens.map(x=>{
+    if(x.estado!=='esclarecer'||x.tipo!=='audio'||x.simulacao||!x.frase||x.frase.length>=400||
+       !/\bcompra feita\b/i.test(x.frase))return x
+    const r=AgenteLastro.decodificar(x.frase,x.enviadoEm)
+    return r.estado==='aguardando'&&r.pedido?{...x,...r,estado:'recebida'}:x
+   })
+   if(corrigidos.some((x,i)=>x!==itens[i]))salvar(corrigidos)
+  }catch{erro='Não consegui ler os nomes deste aparelho.'}
  }
  const dia=s=>s.split('-').reverse().join('/')
  const situacao=x=>{
@@ -146,7 +234,14 @@ const LastroWA=(()=>{
  }
  const descrever=x=>x.pedido?(lsHidden?'Compra no cartão':(x.apelido?.nome||(x.pedido.somenteCategoria&&CAT_NAMES[x.pedido.categoria])||x.pedido.titulo||x.pedido.item[0].toUpperCase()+x.pedido.item.slice(1))+' · '+fmt(x.pedido.centavos/100)):x.tipo==='audio'?'Mensagem de voz':'Mensagem de texto'
  const pendente=x=>!finais.has(x.estado)
- function desenhar(){
+ function textoStatus(){
+  if(!lsOfConfig()?.enabled)return 'Ative o Open Finance no iPhone vinculado.'
+  if(pausado())return 'Conferência pausada neste aparelho.'
+  if(!navigator.onLine)return 'Sem internet. A busca será retomada ao reconectar.'
+  if(erro)return erro
+  return ultima?'Busca automática ativa · última busca em '+lsSyncTime(ultima):'Busca automática ativa · os pedidos expiram em 72 horas.'
+ }
+ function desenhar(soStatus=false){
   const b=ls('ls-wa')
   if(!b)return
   const visiveis=itens.filter(r=>pendente(r)||Date.now()-r.enviadoEm<259200000)
@@ -155,7 +250,13 @@ const LastroWA=(()=>{
   if(!b.hidden){
    b.innerHTML=lsIcon('M4 17a9 9 0 1 1 4 3l-5 1zM8 12l3 3 5-6')+'<span><small>'+(x?.tipo==='muse'?'Muse':'WhatsApp')+' · '+(erro?'Verificar conexão':esc(situacao(x)))+'</small><b>'+esc(erro?'Revisar conexão':descrever(x))+'</b></span><strong>›</strong>'
   }
-  if(ls('ls-wa-painel')&&!ls('ls-wa-painel').querySelector('textarea:focus'))painel()
+  const p=ls('ls-wa-painel')
+  if(!p)return
+  if(soStatus||p.querySelector('textarea:focus')){
+   ls('wa-status').textContent=textoStatus()
+   ls('wa-consultar').disabled=ocupado||lsBusy
+   if(!soStatus&&p.querySelector('textarea:focus'))p.dataset.atualizar='1'
+  }else painel()
  }
  function mudar(id,acao,opcao){
   try{
@@ -168,7 +269,8 @@ const LastroWA=(()=>{
    else if(acao==='corrigir'&&['esclarecer','audio_indisponivel'].includes(x.estado)){
     const r=AgenteLastro.decodificar(opcao,x.enviadoEm)
     if(!r.pedido){erro='Use uma frase como “Ontem comprei um gás de 160 reais”.';return painel()}
-    alteracao={...r,estado:x.simulacao?'teste':r.estado,frase:undefined}
+    const estado=x.simulacao||r.estado==='teste'?'teste':recente()?'aguardando':'recebida'
+    alteracao={...r,estado,frase:undefined}
    }
    else if(acao==='escolher'&&bancoAtual&&x.estado==='revisar'&&x.opcoes.includes(opcao)){
     const r=AgenteLastro.conferir(x.pedido,bancoAtual,ctx,mapa,Date.now(),opcao)
@@ -177,7 +279,8 @@ const LastroWA=(()=>{
    }
    if(alteracao){
     const proxima=itens.map(t=>t.id===id?{...t,...alteracao}:t)
-    salvar(acao==='corrigir'&&bancoAtual?atualizar(proxima,[],bancoAtual,ctx,Date.now()):proxima)
+    salvar(acao==='corrigir'&&recente()?atualizar(proxima,[],bancoAtual,ctx,Date.now()):proxima)
+    if(acao==='corrigir')conferirCartoes()
     erro='';render()
    }
   }catch{erro='Não foi possível salvar a alteração neste iPhone.'}
@@ -185,13 +288,17 @@ const LastroWA=(()=>{
  }
  function painel(){
   const parou=pausado(),cfg=lsOfConfig()
+  const rascunhos=new Map()
+  for(const t of document.querySelectorAll('#ls-wa-painel textarea[data-pedido]')){
+   if(t.value!==t.defaultValue)rascunhos.set(t.dataset.pedido,t.value)
+  }
   const bloco=(x,i)=>{
    const p=x.pedido,origem=x.tipo==='muse'?'Muse':x.tipo==='audio'?'Áudio':'Texto'
    const t=x.apelido&&ctx.find(t=>t.id===x.apelido.id)
    const data=p?dia(p.dia):new Date(x.enviadoEm).toLocaleDateString('pt-BR')
    let extra=''
    if(['esclarecer','audio_indisponivel'].includes(x.estado)){
-    extra=(!lsHidden?'<label class="wa-frase">Corrigir a mensagem de '+esc(data)+'<textarea maxlength="400" rows="3" placeholder="Ontem comprei gás por 160 reais">'+esc(x.frase||'')+'</textarea></label><button class="ls-link" data-wa="corrigir">Conferir correção</button> · ':'')+'<button class="ls-link" data-wa="cancelar">Descartar</button>'
+    extra=(!lsHidden?'<label class="wa-frase">Corrigir a mensagem de '+esc(data)+'<textarea data-pedido="'+x.id+'" maxlength="400" rows="3" placeholder="Ontem comprei gás por 160 reais">'+esc(x.frase||'')+'</textarea></label><button class="ls-link" data-wa="corrigir">Conferir correção</button> · ':'')+'<button class="ls-link" data-wa="cancelar">Descartar</button>'
    }else if(x.apelido){
     extra=t&&AgenteLastro.corresponde(t,x.apelido)?'<small>Nome no banco · '+esc(lsHidden?'••••':t.nome)+'</small>':'<small>A compra original não está disponível nesta leitura.</small>'
     extra+='<button class="ls-link" data-wa="desfazer">'+(!x.apelido.nome?'Desfazer categoria':x.apelido.categoria?'Desfazer nome e categoria':'Desfazer nome')+'</button>'
@@ -210,24 +317,32 @@ const LastroWA=(()=>{
    return '<article data-idx="'+i+'"><small>'+origem+' · '+esc(data)+(p?.categoria&&!p.somenteCategoria&&!lsHidden?' · '+esc(CAT_NAMES[p.categoria]):'')+(p?.cartao&&!lsHidden?' · '+esc(p.cartao):'')+'</small><b>'+esc(descrever(x))+'</b>'+frase+'<p>'+esc(situacao(x))+'</p>'+extra+'</article>'
   }
   const sc=ls('ls-dialog').scrollTop
-  lsDialog(itens.some(x=>x.tipo==='muse')?'WhatsApp e Muse':'WhatsApp', '<div id="ls-wa-painel"><p>Envie uma compra por texto ou áudio de até 30 segundos. O iPhone confere os cartões na próxima sincronização.</p>'+
+  lsDialog(itens.some(x=>x.tipo==='muse')?'WhatsApp e Muse':'WhatsApp', '<div id="ls-wa-painel"><p>Envie uma compra por texto ou áudio de até 30 segundos. Os pedidos chegam automaticamente ao abrir o Lastro, ao voltar para ele e a cada 30 segundos enquanto estiver em uso.</p>'+
    '<a class="wa-chat" href="https://wa.me/15556477836" target="_blank" rel="noopener noreferrer">Abrir conversa ↗</a>'+
    '<p>“Ontem comprei um gás de 160 reais.”</p>'+
    '<small>Você pode dizer hoje, ontem, anteontem ou a data, como “dia 11”. Sem indicar o cartão, a busca inclui todos os cartões sincronizados. Para dar um nome, diga “A compra de hoje de 18,50 pode nomear como café da manhã”. O nome aparece em Gastos de hoje e em Cartão. Se houver dúvida, você escolhe a compra. Para simular, comece com “Teste”.</small>'+
-   '<p role="status">'+esc(erro||(!cfg?.enabled?'Ative o Open Finance no iPhone vinculado.':parou?'Conferência pausada neste aparelho.':ocupado?'Buscando pedidos…':ultima?'Conferido em '+lsSyncTime(ultima):'Os pedidos ficam disponíveis por 72 horas.'))+'</p>'+
+   '<p id="wa-status" role="status">'+esc(textoStatus())+'</p>'+
    '<button id="wa-consultar" class="ls-action" '+(ocupado||lsBusy?'disabled':'')+'>'+(parou?'Retomar conferência':!cfg?.enabled?'Open Finance':'Conferir agora')+'</button>'+
    '<div class="wa-lista">'+(itens.length?itens.map(bloco).join(''):'<small>Nenhum pedido recebido neste iPhone.</small>')+'</div>'+
    '<small>A confirmação aparece aqui. O acesso a áudios é temporário. Se ele expirar, envie texto.</small>'+
    (!parou?'<button id="wa-pausar" class="ls-link">Pausar conferência no iPhone</button>':'')+'</div>')
+  for(const t of document.querySelectorAll('#ls-wa-painel textarea[data-pedido]')){
+   if(rascunhos.has(t.dataset.pedido))t.value=rascunhos.get(t.dataset.pedido)
+   t.onblur=()=>{
+    const p=t.closest('#ls-wa-painel')
+    if(p?.dataset.atualizar)setTimeout(()=>{if(p.isConnected&&!p.querySelector('textarea:focus'))painel()},250)
+   }
+  }
   ls('ls-dialog').scrollTop=sc
   ls('wa-consultar').onclick=()=>{
    if(parou)lastroStore.removeItem(pausa)
+   voltar()
    if(!cfg?.enabled)return lsFinance()
-   const consulta=lsOfSync(false,cfg.from)
+   const consulta=lsOfSync(false,cfg.from,true)
    desenhar()
    consulta.finally(desenhar)
   }
-  if(ls('wa-pausar'))ls('wa-pausar').onclick=()=>{lastroStore.setItem(pausa,'1');bancoAtual=null;desenhar()}
+  if(ls('wa-pausar'))ls('wa-pausar').onclick=()=>{lastroStore.setItem(pausa,'1');interromper();desenhar()}
   ls('ls-wa-painel').querySelectorAll('[data-wa]').forEach(btn=>{
    const x=itens[Number(btn.closest('article').dataset.idx)]
    btn.onclick=()=>mudar(x.id,btn.dataset.wa,btn.dataset.wa==='corrigir'?btn.closest('article').querySelector('textarea').value:x.opcoes?.[Number(btn.dataset.pos)])
@@ -367,6 +482,6 @@ const LastroWA=(()=>{
    tela(cfg)
   }catch{tela(null,'Não consegui verificar este iPhone. Confira a internet e tente novamente.')}
  }
- return {muse,projetar,preferirCategoria,nome,iniciar,desenhar,painel,consultar,atualizar,valido,key}
+ return {automatico,interromper,muse,projetar,preferirCategoria,nome,iniciar,desenhar,painel,consultar,atualizar,valido,key}
 })()
 if(typeof module!=='undefined')module.exports=LastroWA
