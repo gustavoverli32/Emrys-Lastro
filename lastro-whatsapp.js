@@ -6,7 +6,7 @@ const LastroWA=(()=>{
  const finais=new Set(['teste','nomeada','desfeita','cancelada','expirado','esclarecer','audio_indisponivel','identificada'])
  const status={
   recebida:'Pedido recebido · aguardando a leitura dos cartões',
-  aguardando:'Aguardando o lançamento do banco',pendente:'Aguardando confirmação do banco',
+  aguardando:'Aguardando o lançamento do banco',pendente:'Compra encontrada · pendente no banco',
   incompleto:'Leitura incompleta. Vou conferir de novo.',cartao:'Cartão não encontrado nesta leitura',
   naoImportada:'Compra preservada no histórico',identificada:'Essa compra já tem um nome',
   expirado:'Prazo encerrado sem alteração',nomeada:'Nome salvo',desfeita:'Nome desfeito',
@@ -251,7 +251,7 @@ const LastroWA=(()=>{
   const b=ls('ls-wa')
   if(!b)return
   const visiveis=itens.filter(r=>pendente(r)||Date.now()-r.enviadoEm<259200000)
-  const x=visiveis.find(x=>x.estado==='revisar')||visiveis[0]
+  const x=visiveis.find(x=>['revisar','pendente'].includes(x.estado))||visiveis[0]
   b.hidden=!(lsHosted&&lsOfConfig()?.enabled&&!pausado()&&(x||erro))
   if(!b.hidden){
    b.innerHTML=lsIcon('M4 17a9 9 0 1 1 4 3l-5 1zM8 12l3 3 5-6')+'<span><small>'+(x?.tipo==='muse'?'Muse':'WhatsApp')+' · '+(erro?'Verificar conexão':esc(situacao(x)))+'</small><b>'+esc(erro?'Revisar conexão':descrever(x))+'</b></span><strong>›</strong>'
@@ -278,14 +278,15 @@ const LastroWA=(()=>{
     const estado=x.simulacao||r.estado==='teste'?'teste':recente()?'aguardando':'recebida'
     alteracao={...r,estado,frase:undefined}
    }
-   else if(acao==='escolher'&&bancoAtual&&x.estado==='revisar'&&x.opcoes.includes(opcao)){
-    const r=AgenteLastro.conferir(x.pedido,bancoAtual,ctx,mapa,Date.now(),opcao)
+   else if(acao==='escolher'&&ativa()&&bancoAtual&&['revisar','pendente'].includes(x.estado)&&x.opcoes?.includes(opcao)){
+    const r=AgenteLastro.conferir(x.pedido,bancoAtual,ctx,mapa,Date.now(),opcao,{confirmarPendente:true})
     if(r.estado!=='nomeada'){erro='Não foi possível confirmar essa compra. Atualize os cartões.';desenhar();return}
     alteracao={...r,opcoes:undefined}
    }
    if(alteracao){
     const proxima=itens.map(t=>t.id===id?{...t,...alteracao}:t)
-    salvar(acao==='corrigir'&&recente()?atualizar(proxima,[],bancoAtual,ctx,Date.now()):proxima)
+    const leitura=recente()
+    salvar(['corrigir','escolher'].includes(acao)&&leitura?atualizar(proxima,[],leitura,ctx,Date.now()):proxima)
     if(acao==='corrigir')conferirCartoes()
     erro='';render()
    }
@@ -309,13 +310,19 @@ const LastroWA=(()=>{
     extra=t&&AgenteLastro.corresponde(t,x.apelido)?'<small>Nome no banco · '+esc(lsHidden?'••••':t.nome)+'</small>':'<small>A compra original não está disponível nesta leitura.</small>'
     extra+='<button class="ls-link" data-wa="desfazer">'+(!x.apelido.nome?'Desfazer categoria':x.apelido.categoria?'Desfazer nome e categoria':'Desfazer nome')+'</button>'
    }else if(pendente(x)){
-    if(x.estado==='revisar'){
-     const opcoes=(x.opcoes||[]).map((id,j)=>{
-      const r=ctx.find(t=>t.id===id),c=r&&cardById(r.cardId)
-      if(!r||mapa.get(id)?.nome&&!p.somenteCategoria||mapa.get(id)?.categoria&&p.categoria||r.local==='Pendente no banco'||bancoAtual?.protegidas?.includes(id))return ''
-      return '<button class="wa-escolha" data-wa="escolher" data-pos="'+j+'">'+esc(lsHidden?'Compra':r.nome)+'<small>'+esc(c?.nome||'Cartão')+' · '+esc(lsHidden?'••••':c?.final||'')+' · '+fmt(r.valor)+'</small></button>'
-     }).join('')
-     extra+=bancoAtual&&opcoes?opcoes:'<small>Atualize os cartões para conferir as opções.</small>'
+    if(['revisar','pendente'].includes(x.estado)&&p){
+     const opcoes=ativa()&&bancoAtual?(x.opcoes||[]).map((id,j)=>{
+      const escolha=AgenteLastro.conferir(p,bancoAtual,ctx,mapa,Date.now(),id,{confirmarPendente:true})
+      if(escolha.estado!=='nomeada')return ''
+      const r=ctx.find(t=>t.id===id),c=cardById(r.cardId)
+      const acao=p.somenteCategoria?'Confirmar categoria':p.categoria?'Confirmar descrição e categoria':'Confirmar descrição'
+      const cartao=lsHidden?'Cartão':[c?.nome||'Cartão',c?.final?'final '+c.final:''].filter(Boolean).join(' · ')
+      return '<button type="button" class="wa-escolha" data-wa="escolher" data-pos="'+j+'">'+
+       '<small>'+esc(lsHidden?'Compra no cartão':r.nome)+' · '+fmt(r.valor)+'</small>'+
+       '<small>'+esc(cartao)+(escolha.apelido.confirmadaPorUsuario?' · Pendente no banco':'')+'</small>'+
+       '<strong>'+acao+'</strong></button>'
+     }).join(''):''
+     extra+=opcoes||'<button type="button" class="ls-link" data-wa="atualizar">Atualizar cartões para revisar</button>'
     }
     extra+='<button class="ls-link" data-wa="cancelar">Cancelar pedido</button>'
    }
@@ -330,7 +337,7 @@ const LastroWA=(()=>{
    '<p id="wa-status" role="status">'+esc(textoStatus())+'</p>'+
    '<button id="wa-consultar" class="ls-action" '+(ocupado||lsBusy?'disabled':'')+'>'+(parou?'Retomar conferência':!cfg?.enabled?'Open Finance':'Conferir agora')+'</button>'+
    '<div class="wa-lista">'+(itens.length?itens.map(bloco).join(''):'<small>Nenhum pedido recebido neste iPhone.</small>')+'</div>'+
-   '<small>A confirmação aparece aqui. O acesso a áudios é temporário. Se ele expirar, envie texto.</small>'+
+   '<small>Você pode confirmar a descrição de uma compra pendente. O status bancário acompanha as atualizações do cartão. O acesso a áudios é temporário.</small>'+
    (!parou?'<button id="wa-pausar" class="ls-link">Pausar conferência no iPhone</button>':'')+'</div>')
   for(const t of document.querySelectorAll('#ls-wa-painel textarea[data-pedido]')){
    if(rascunhos.has(t.dataset.pedido))t.value=rascunhos.get(t.dataset.pedido)
@@ -351,7 +358,8 @@ const LastroWA=(()=>{
   if(ls('wa-pausar'))ls('wa-pausar').onclick=()=>{lastroStore.setItem(pausa,'1');interromper();desenhar()}
   ls('ls-wa-painel').querySelectorAll('[data-wa]').forEach(btn=>{
    const x=itens[Number(btn.closest('article').dataset.idx)]
-   btn.onclick=()=>mudar(x.id,btn.dataset.wa,btn.dataset.wa==='corrigir'?btn.closest('article').querySelector('textarea').value:x.opcoes?.[Number(btn.dataset.pos)])
+   if(btn.dataset.wa==='atualizar')btn.onclick=()=>ls('wa-consultar').click()
+   else btn.onclick=()=>mudar(x.id,btn.dataset.wa,btn.dataset.wa==='corrigir'?btn.closest('article').querySelector('textarea').value:x.opcoes?.[Number(btn.dataset.pos)])
   })
  }
  const instrucoesMuse='Use o conector personalizado privado Lastro que já criamos ou, se ainda não existir, crie um. A documentação está em https://lastro-whatsapp-teste-gv32.vercel.app/api/muse. Use só esse endereço HTTPS, sem redirecionamentos. O Lastro vai gerar a credencial aleatória no meu iPhone. Confirme se o campo do formulário seguro do conector recebe somente a chave, sem o prefixo Bearer. Se não existir um campo seguro, pare. Não peça a chave no chat, não a exiba nem a registre. Configure o cofre para aplicar a chave como Bearer no cabeçalho Authorization. Após conectar, faça só a ação teste com dados fictícios, devolva o codigoPublico iniciado por LS- e aguarde minha autorização. Depois, envie apenas pedidos explícitos para nomear ou categorizar compras. Pergunte em caso de dúvida. Não consulte nem solicite dados bancários.'

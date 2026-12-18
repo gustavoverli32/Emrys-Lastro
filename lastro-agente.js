@@ -176,12 +176,12 @@
   const igual = (t, a) => t.banco === true && t.id === a.id && t.cardId === a.cartao &&
     t.data === a.dia && Math.round(t.valor * 100) === a.centavos
   // Projeção para exibição. Não gravar o nome escolhido em t.nome, usado em Lastro.merge.
-  const corresponde=(t,a)=>igual(t,a)&&t.local!=='Pendente no banco'
+  const corresponde=(t,a)=>igual(t,a)&&(t.local!=='Pendente no banco'||a.confirmadaPorUsuario===true)
   function nomeExibido(t, apelidos) {
     const a = apelidos.get(t.id)
     return a && a.nome && corresponde(t,a) ? a.nome : t.nome
   }
-  function conferir(pedido, banco, ctx, apelidos, agora, escolha = null) {
+  function conferir(pedido, banco, ctx, apelidos, agora, escolha = null, {confirmarPendente = false} = {}) {
     if (!Number.isSafeInteger(agora) || !Number.isSafeInteger(pedido.expira) || agora >= pedido.expira) return {estado:'expirado'}
     if (!banco || banco.skipped || !Array.isArray(ctx) || !Array.isArray(banco.cards) || !Array.isArray(banco.tx)) return {estado:'incompleto'}
     const soCategoria=pedido.somenteCategoria===true&&!!pedido.categoria
@@ -207,10 +207,15 @@
     // Se a importação reteve um mês protegido ou conciliou um manual, não criar um segundo registro.
     const t = ctx.find(t => igual(t,a))
     if (!t || banco.protegidas?.includes(id)) return {estado:'naoImportada'}
-    if (r.pending !== false || t.local === 'Pendente no banco') return {estado:'pendente'}
     // Um pedido só de categoria pode complementar um nome já salvo e vice-versa.
     const anterior=apelidos.get(id)
-    if (anterior && (anterior.nome&&!soCategoria || anterior.categoria&&pedido.categoria)) return {estado:'identificada'}
+    if (anterior && igual(t,anterior) && (anterior.nome&&!soCategoria || anterior.categoria&&pedido.categoria)) return {estado:'identificada'}
+    if (r.pending !== false || t.local === 'Pendente no banco') {
+      if (escolha !== id || !confirmarPendente || r.pending !== true || t.local !== 'Pendente no banco')
+        return {estado:'pendente', opcoes:[id]}
+      // A escolha confirma apenas a descrição ou categoria deste lançamento.
+      a.confirmadaPorUsuario=true
+    }
     const lojista = simples(r.name)
     // A razão social costuma ser diferente do que foi comprado. Só um indício
     // conflitante ou uma parcela pede revisão depois de uma correspondência única.

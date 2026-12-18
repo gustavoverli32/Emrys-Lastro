@@ -624,6 +624,7 @@ function lsBankCategory(id){
    '<div class="ls-purchase" aria-live="polite">'+
     '<div class="ls-between"><span id="ls-description-label"></span><span id="ls-description-source"></span></div>'+
     '<strong id="ls-description"></strong><b id="ls-purchase-value"></b>'+
+    '<span id="ls-purchase-status" hidden>Pendente no banco</span>'+
     '<div id="ls-original"><span>Nome no banco</span><div id="ls-merchant"></div></div>'+
    '</div>'+
    '<dl class="ls-purchase-info"><div><dt>Lançamento</dt><dd id="ls-purchase-date"></dd></div>'+
@@ -679,6 +680,7 @@ function lsRefreshBankDetail(){
  ls('ls-description-source').textContent=detalhe.fonte
  ls('ls-description').textContent=detalhe.descricao||row.nome
  ls('ls-purchase-value').textContent=fmt(row.valor)
+ ls('ls-purchase-status').hidden=row.local!=='Pendente no banco'
  ls('ls-original').hidden=!descritivo
  ls('ls-merchant').textContent=descritivo?row.nome:''
  ls('ls-purchase-date').textContent=data(row.data)
@@ -1003,6 +1005,6 @@ async function lsDisconnect(){
 
 function lsMore(){
  const actions=[['recorrentes','Recorrentes'],['financiamento','Financiamento'],['historico','Histórico']]
- lsDialog('Mais opções','<div class="ls-options">'+actions.map(([k,v])=>'<button data-page="'+k+'">'+v+' <b>→</b></button>').join('')+(lsHosted?'<button onclick="LastroWA.painel()">WhatsApp <b>→</b></button>':'')+((lsHosted||lsExample)?'<button id="ls-muse-open" onclick="LastroWA.muse()">Muse <b>→</b></button>':'')+'<button onclick="lsFinance()">Open Finance <b>↗</b></button><button onclick="lsClose();openSyncModal()">Backup e dados locais <b>→</b></button></div><small>Lastro · versão 21</small>')
+ lsDialog('Mais opções','<div class="ls-options">'+actions.map(([k,v])=>'<button data-page="'+k+'">'+v+' <b>→</b></button>').join('')+(lsHosted?'<button onclick="LastroWA.painel()">WhatsApp <b>→</b></button>':'')+((lsHosted||lsExample)?'<button id="ls-muse-open" onclick="LastroWA.muse()">Muse <b>→</b></button>':'')+'<button onclick="lsFinance()">Open Finance <b>↗</b></button><button onclick="lsClose();openSyncModal()">Backup e dados locais <b>→</b></button></div><small>Lastro · versão 22</small>')
  ls('ls-dialog').querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{lsClose();goTab(b.dataset.page)})
 }
