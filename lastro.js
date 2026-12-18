@@ -1005,6 +1005,6 @@ async function lsDisconnect(){
 
 function lsMore(){
  const actions=[['recorrentes','Recorrentes'],['financiamento','Financiamento'],['historico','Histórico']]
- lsDialog('Mais opções','<div class="ls-options">'+actions.map(([k,v])=>'<button data-page="'+k+'">'+v+' <b>→</b></button>').join('')+(lsHosted?'<button onclick="LastroWA.painel()">WhatsApp <b>→</b></button>':'')+((lsHosted||lsExample)?'<button id="ls-muse-open" onclick="LastroWA.muse()">Muse <b>→</b></button>':'')+'<button onclick="lsFinance()">Open Finance <b>↗</b></button><button onclick="lsClose();openSyncModal()">Backup e dados locais <b>→</b></button></div><small>Lastro · versão 22</small>')
+ lsDialog('Mais opções','<div class="ls-options">'+actions.map(([k,v])=>'<button data-page="'+k+'">'+v+' <b>→</b></button>').join('')+(lsHosted?'<button onclick="LastroWA.painel()">WhatsApp <b>→</b></button>':'')+((lsHosted||lsExample)?'<button id="ls-muse-open" onclick="LastroWA.muse()">Muse <b>→</b></button>':'')+'<button onclick="lsFinance()">Open Finance <b>↗</b></button><button onclick="lsClose();openSyncModal()">Backup e dados locais <b>→</b></button></div><small>Lastro · versão 23</small>')
  ls('ls-dialog').querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{lsClose();goTab(b.dataset.page)})
 }

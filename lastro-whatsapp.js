@@ -295,6 +295,7 @@ const LastroWA=(()=>{
  }
  function painel(){
   const parou=pausado(),cfg=lsOfConfig()
+  const ajudaAberta=ls('wa-ajuda')?.open??!itens.length
   const rascunhos=new Map()
   for(const t of document.querySelectorAll('#ls-wa-painel textarea[data-pedido]')){
    if(t.value!==t.defaultValue)rascunhos.set(t.dataset.pedido,t.value)
@@ -303,12 +304,16 @@ const LastroWA=(()=>{
    const p=x.pedido,origem=x.tipo==='muse'?'Muse':x.tipo==='audio'?'Áudio':'Texto'
    const t=x.apelido&&ctx.find(t=>t.id===x.apelido.id)
    const data=p?dia(p.dia):new Date(x.enviadoEm).toLocaleDateString('pt-BR')
-   let extra=''
+   let detalhe='',acoes=''
    if(['esclarecer','audio_indisponivel'].includes(x.estado)){
-    extra=(!lsHidden?'<label class="wa-frase">Corrigir a mensagem de '+esc(data)+'<textarea data-pedido="'+x.id+'" maxlength="400" rows="3" placeholder="Ontem comprei gás por 160 reais">'+esc(x.frase||'')+'</textarea></label><button class="ls-link" data-wa="corrigir">Conferir correção</button> · ':'')+'<button class="ls-link" data-wa="cancelar">Descartar</button>'
+    if(!lsHidden){
+     detalhe='<label class="wa-frase">Corrigir a mensagem de '+esc(data)+'<textarea data-pedido="'+x.id+'" maxlength="400" rows="3" placeholder="Ontem comprei gás por 160 reais">'+esc(x.frase||'')+'</textarea></label>'
+     acoes='<button type="button" class="wa-principal" data-wa="corrigir">Conferir correção</button>'
+    }
+    acoes+='<button type="button" class="wa-secundaria" data-wa="cancelar">Descartar</button>'
    }else if(x.apelido){
-    extra=t&&AgenteLastro.corresponde(t,x.apelido)?'<small>Nome no banco · '+esc(lsHidden?'••••':t.nome)+'</small>':'<small>A compra original não está disponível nesta leitura.</small>'
-    extra+='<button class="ls-link" data-wa="desfazer">'+(!x.apelido.nome?'Desfazer categoria':x.apelido.categoria?'Desfazer nome e categoria':'Desfazer nome')+'</button>'
+    detalhe=t&&AgenteLastro.corresponde(t,x.apelido)?'<small>Nome no banco · '+esc(lsHidden?'••••':t.nome)+'</small>':'<small>A compra original não está disponível nesta leitura.</small>'
+    acoes='<button type="button" class="wa-secundaria" data-wa="desfazer">'+(!x.apelido.nome?'Desfazer categoria':x.apelido.categoria?'Desfazer nome e categoria':'Desfazer nome')+'</button>'
    }else if(pendente(x)){
     if(['revisar','pendente'].includes(x.estado)&&p){
      const opcoes=ativa()&&bancoAtual?(x.opcoes||[]).map((id,j)=>{
@@ -320,22 +325,26 @@ const LastroWA=(()=>{
       return '<button type="button" class="wa-escolha" data-wa="escolher" data-pos="'+j+'">'+
        '<small>'+esc(lsHidden?'Compra no cartão':r.nome)+' · '+fmt(r.valor)+'</small>'+
        '<small>'+esc(cartao)+(escolha.apelido.confirmadaPorUsuario?' · Pendente no banco':'')+'</small>'+
-       '<strong>'+acao+'</strong></button>'
+       '<strong class="wa-principal">'+acao+'</strong></button>'
      }).join(''):''
-     extra+=opcoes||'<button type="button" class="ls-link" data-wa="atualizar">Atualizar cartões para revisar</button>'
+     acoes=opcoes||'<button type="button" class="wa-principal" data-wa="atualizar">'+lsIcon('M20 6v5h-5M4 18v-5h5M20 11a8 8 0 0 0-14-4M4 13a8 8 0 0 0 14 4')+'<span>Atualizar cartões para revisar</span></button>'
     }
-    extra+='<button class="ls-link" data-wa="cancelar">Cancelar pedido</button>'
+    acoes+='<button type="button" class="wa-secundaria" data-wa="cancelar">Cancelar pedido</button>'
    }
    const frase=x.frase&&!lsHidden&&x.estado!=='esclarecer'&&Date.now()-x.enviadoEm<259200000?'<small class="wa-frase">“'+esc(x.frase)+'”</small>':''
-   return '<article data-idx="'+i+'"><small>'+origem+' · '+esc(data)+(p?.categoria&&!p.somenteCategoria&&!lsHidden?' · '+esc(CAT_NAMES[p.categoria]):'')+(p?.cartao&&!lsHidden?' · '+esc(p.cartao):'')+'</small><b>'+esc(descrever(x))+'</b>'+frase+'<p>'+esc(situacao(x))+'</p>'+extra+'</article>'
+   return '<article data-idx="'+i+'"><small>'+origem+' · '+esc(data)+(p?.categoria&&!p.somenteCategoria&&!lsHidden?' · '+esc(CAT_NAMES[p.categoria]):'')+(p?.cartao&&!lsHidden?' · '+esc(p.cartao):'')+'</small><b>'+esc(descrever(x))+'</b>'+frase+'<p>'+esc(situacao(x))+'</p>'+detalhe+
+    (acoes?'<div class="wa-acoes">'+acoes+'</div>':'')+'</article>'
   }
   const sc=ls('ls-dialog').scrollTop
-  lsDialog(itens.some(x=>x.tipo==='muse')?'WhatsApp e Muse':'WhatsApp', '<div id="ls-wa-painel"><p>Envie uma compra por texto ou áudio de até 30 segundos. Os pedidos chegam automaticamente ao abrir o Lastro, ao voltar para ele e a cada 30 segundos enquanto estiver em uso.</p>'+
-   '<a class="wa-chat" href="https://wa.me/15556477836" target="_blank" rel="noopener noreferrer">Abrir conversa ↗</a>'+
-   '<p>“Ontem comprei um gás de 160 reais.”</p>'+
-   '<small>Você pode dizer hoje, ontem, anteontem ou a data, como “dia 11”. Sem indicar o cartão, a busca inclui todos os cartões sincronizados. Para dar um nome, diga “A compra de hoje de 18,50 pode nomear como café da manhã”. O nome aparece em Gastos de hoje e em Cartão. Se houver dúvida, você escolhe a compra. Para simular, comece com “Teste”.</small>'+
+  lsDialog(itens.some(x=>x.tipo==='muse')?'WhatsApp e Muse':'WhatsApp', '<div id="ls-wa-painel">'+
    '<p id="wa-status" role="status">'+esc(textoStatus())+'</p>'+
-   '<button id="wa-consultar" class="ls-action" '+(ocupado||lsBusy?'disabled':'')+'>'+(parou?'Retomar conferência':!cfg?.enabled?'Open Finance':'Conferir agora')+'</button>'+
+   '<div class="wa-atalhos"><button id="wa-consultar" class="ls-action" '+(ocupado||lsBusy?'disabled':'')+'>'+(parou?'Retomar conferência':!cfg?.enabled?'Open Finance':'Conferir agora')+'</button>'+
+   '<a class="wa-chat" href="https://wa.me/15556477836" target="_blank" rel="noopener noreferrer">Abrir conversa ↗</a></div>'+
+   '<details id="wa-ajuda"'+(ajudaAberta?' open':'')+'><summary>Como enviar um pedido</summary>'+
+   '<p>Envie um texto ou áudio de até 30 segundos. Por exemplo, “Ontem comprei gás por 160 reais”. Para simular, comece com “Teste”.</p>'+
+   '<p>Diga hoje, ontem, anteontem ou uma data, como “dia 11”. Se você não indicar o cartão, o Lastro busca em todos os cartões sincronizados. Se houver dúvida, você escolhe a compra.</p>'+
+   '<p>Para dar um nome, diga “A compra de hoje de 18,50 pode nomear como café da manhã”. O nome aparece em Gastos de hoje e em Cartão.</p>'+
+   '<p>O Lastro busca pedidos ao abrir, ao voltar para o app e a cada 30 segundos enquanto estiver em uso.</p></details>'+
    '<div class="wa-lista">'+(itens.length?itens.map(bloco).join(''):'<small>Nenhum pedido recebido neste iPhone.</small>')+'</div>'+
    '<small>Você pode confirmar a descrição de uma compra pendente. O status bancário acompanha as atualizações do cartão. O acesso a áudios é temporário.</small>'+
    (!parou?'<button id="wa-pausar" class="ls-link">Pausar conferência no iPhone</button>':'')+'</div>')
